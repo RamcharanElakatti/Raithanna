@@ -398,7 +398,7 @@ function AdminSidebar({ activePage, onClose }) {
     <aside className="flex h-full min-h-0 w-72 shrink-0 flex-col overflow-hidden bg-[#103d2d] text-white">
 
       {/* BRAND HEADER */}
-      <div className="flex h-20 shrink-0 items-center gap-3 border-b border-gray-200 bg-white px-6">
+      <div className="flex h-20 shrink-0 items-center gap-3 border-b border-gray-200 bg-white pl-15 pr-6">
 
         <img
           alt="Raithanna"
