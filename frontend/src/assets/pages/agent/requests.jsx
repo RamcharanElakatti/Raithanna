@@ -771,6 +771,12 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
             <div className="mt-4 space-y-3">
               {request.requirements.map((requirement) => {
                 const isMachineRequirement = /farm\s*machines?|machinery/i.test(requirement)
+                const isWaterTreatment = /^water\s+(?:testing|treatments?)$/i.test(
+                  requirement,
+                )
+                const displayRequirement = isWaterTreatment
+                  ? 'Water Treatments'
+                  : requirement
                 const hasItemFields =
                   isMachineRequirement || /^(seeds|fertilizers|pesticides)$/i.test(requirement)
                 const items = isMachineRequirement
@@ -784,7 +790,7 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
                   >
                   <div className="flex items-start justify-between gap-3">
                     <h3 className="text-xs font-bold text-[#27382d]">
-                      {requirement}
+                      {displayRequirement}
                     </h3>
                     {notificationCounts[requirement] > 0 && (
                       <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[#16813b]">
@@ -880,7 +886,9 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
                         className="mt-3 block text-[10px] font-semibold text-[#526057]"
                         htmlFor={`requirement-${request.id}-${requirement}`}
                       >
-                        {requirement} type, quantity and preferred brand
+                        {isWaterTreatment
+                          ? 'Water treatment type, quantity and preferred brand'
+                          : `${requirement} type, quantity and preferred brand`}
                       </label>
                       <textarea
                         className="mt-1.5 w-full rounded-lg border border-[#dfe5e1] p-2 text-[10px] outline-none focus:border-[#39895b]"
@@ -891,7 +899,7 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
                             [requirement]: event.target.value,
                           }))
                         }
-                        placeholder={`Enter details for ${requirement.toLowerCase()}`}
+                        placeholder={`Enter details for ${displayRequirement.toLowerCase()}`}
                         rows={2}
                         value={requirementDetails[requirement] || ''}
                       />

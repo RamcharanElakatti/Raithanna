@@ -9,6 +9,7 @@ import {
 } from "./applicationStore.js";
 import { BUSINESS_LISTING_UPDATED_EVENT, getBusinessListings } from "../../services/businessListings.js";
 import { landService } from "../../services/tenancyService.js";
+import adminLogo from "../images/Logo.png";
 
 const ADMIN_SIDEBAR_SCROLL_KEY = "raithanna-admin-sidebar-scroll";
 
@@ -397,28 +398,20 @@ function AdminSidebar({ activePage, onClose }) {
     <aside className="flex h-full min-h-0 w-72 shrink-0 flex-col overflow-hidden bg-[#103d2d] text-white">
 
       {/* BRAND HEADER */}
-      <div className="flex h-20 shrink-0 items-center gap-3 border-b border-white/10 px-6">
+      <div className="flex h-20 shrink-0 items-center gap-3 border-b border-gray-200 bg-white px-6">
 
-        <div className="rounded-xl bg-lime-400 p-2.5">
-          <Leaf className="text-green-950" size={25} />
-        </div>
-
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Raithanna
-          </h1>
-
-          <p className="text-xs text-green-200">
-            Admin Panel
-          </p>
-        </div>
+        <img
+          alt="Raithanna"
+          className="h-16 w-24 shrink-0 object-contain"
+          src={adminLogo}
+        />
 
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Close sidebar"
-            className="ml-auto rounded-lg p-2 text-green-200 transition hover:bg-white/10 hover:text-white"
+            className="ml-auto rounded-lg p-2 text-gray-600 transition hover:bg-gray-100 hover:text-green-900"
           >
             <ChevronLeft size={21} />
           </button>

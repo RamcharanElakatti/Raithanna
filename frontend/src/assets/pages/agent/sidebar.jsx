@@ -70,9 +70,10 @@ export default function AgentSidebar() {
         <div className="rounded-xl bg-lime-400 p-2.5 text-green-950">
           <Sprout size={25} />
         </div>
-        <div>
-          <h1 className="text-lg font-bold tracking-tight">Raithanna</h1>
-          <p className="text-xs text-green-200">Agent Workspace</p>
+        <div className="min-w-0">
+          <h1 className="text-xs font-bold tracking-tight sm:text-base">
+            Agent Workspace
+          </h1>
         </div>
       </div>
       <div ref={scrollContainerRef} className="agent-sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 py-4">

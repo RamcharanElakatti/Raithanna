@@ -28,7 +28,7 @@ public class AgentService {
 
     private static final Map<String, String> REQUIREMENT_LABELS = Map.ofEntries(
             Map.entry("soilTest", "Soil Testing"),
-            Map.entry("waterTesting", "Water Testing"),
+            Map.entry("waterTesting", "Water Treatment"),
             Map.entry("funding", "Funding"),
             Map.entry("fencing", "Fencing"),
             Map.entry("machines", "Farm Machines"),

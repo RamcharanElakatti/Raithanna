@@ -75,7 +75,7 @@ const benefits = [
 
 const cropNeedQuestions = [
   { name: 'soilTest', question: 'Do you need a soil test?' },
-  { name: 'waterTesting', question: 'Do you need water testing?' },
+  { name: 'waterTesting', question: 'Do you need water treatments?' },
   { name: 'funding', question: 'Do you need funding?' },
   { name: 'fencing', question: 'Do you need fencing?' },
   { name: 'machines', question: 'Do you need farm machines?' },
@@ -1287,7 +1287,7 @@ function formatNeedLabel(question) {
 
   const labels = {
     'a soil test': 'Soil Testing',
-    'water testing': 'Water Testing',
+    'water treatments': 'Water Treatment',
     'funding': 'Funding',
     'fencing': 'Fencing',
     'farm machines': 'Farm Machines',
@@ -2462,7 +2462,7 @@ function FarmerProject() {
             <div className="mt-4 grid w-full gap-3 text-left">
               {cropNeeds.slice(0, 3).map((crop) => (
                 <article
-                  className="rounded-xl border border-[#dfe5e1] bg-white p-5 text-left sm:p-6"
+                  className="rounded-xl border border-[#dfe5e1] bg-white p-4 text-left sm:p-5"
                   key={crop.id}
                 >
                   <div className="flex items-start justify-between gap-4">
@@ -2482,13 +2482,13 @@ function FarmerProject() {
                     )}
                   </div>
                   {(crop.landSize || crop.soil) && (
-                    <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <dl className="mt-3 grid gap-2 sm:grid-cols-2">
                       {crop.landSize && (
                         <div>
                           <dt className="text-sm font-medium text-[#526057]">
                             Land size
                           </dt>
-                          <dd className="mt-1 text-base text-[#26352a]">
+                          <dd className="mt-0.5 text-base text-[#26352a]">
                             {crop.landSize}
                           </dd>
                         </div>
@@ -2498,7 +2498,7 @@ function FarmerProject() {
                           <dt className="text-sm font-medium text-[#526057]">
                             Soil type
                           </dt>
-                          <dd className="mt-1 text-base text-[#26352a]">
+                          <dd className="mt-0.5 text-base text-[#26352a]">
                             {crop.soil}
                           </dd>
                         </div>
@@ -2508,7 +2508,7 @@ function FarmerProject() {
                   {cropNeedQuestions.some(
                     ({ name }) => crop.needs[name] === 'Yes',
                   ) && (
-                    <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+                    <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
                       {cropNeedQuestions
                         .filter(({ name }) => crop.needs[name] === 'Yes')
                         .map(({ name, question }) => (
@@ -2521,14 +2521,14 @@ function FarmerProject() {
                                   letter.toUpperCase(),
                                 )}
                             </dt>
-                            <dd className="mt-1 text-base text-[#26352a]">
+                              <dd className="mt-0.5 text-base text-[#26352a]">
                               Yes
                             </dd>
                           </div>
                         ))}
                     </dl>
                   )}
-                  <div className="mt-4 flex justify-end">
+                    <div className="mt-3 flex justify-end">
                     {crop.progress?.submitted ? (
                       <button
                         className="min-h-10 rounded-lg bg-[#087a31] px-4 text-sm font-semibold text-white transition hover:bg-[#066326] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087a31]"
