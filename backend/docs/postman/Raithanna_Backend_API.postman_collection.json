@@ -1,0 +1,457 @@
+{
+  "info": {
+    "name": "Raithanna Backend REST API Collection",
+    "description": "Comprehensive production-ready Postman collection for all Raithanna Agri Platform APIs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api",
+      "type": "string"
+    },
+    {
+      "key": "authToken",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "1. Send OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"mobile\": \"9876543210\"}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "otp"
+              ]
+            }
+          }
+        },
+        {
+          "name": "2. Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"mobile\": \"9876543210\", \"otp\": \"123456\", \"role\": \"Admin\"}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "3. Register User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"fullName\": \"Anand Rao\", \"mobile\": \"9848011223\", \"role\": \"Farmer\", \"state\": \"Andhra Pradesh\", \"district\": \"Guntur\", \"mandal\": \"Tenali\", \"village\": \"Kolanukonda\", \"otp\": \"123456\"}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users & Profiles",
+      "item": [
+        {
+          "name": "Get All Users",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"fullName\": \"Anand Rao V\", \"village\": \"New Kolanukonda\"}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/profile?mobile=9848011223",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "profile"
+              ],
+              "query": [
+                {
+                  "key": "mobile",
+                  "value": "9848011223"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Farmland & Tenancy",
+      "item": [
+        {
+          "name": "Get All Lands",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/land-listings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "land-listings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Land Listing",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"ownerId\": \"usr-9848\", \"ownerName\": \"Venkat Rao\", \"ownerPhone\": \"9848011223\", \"landName\": \"Krishna Delta Fertile Land\", \"area\": 4.5, \"unit\": \"Acres\", \"state\": \"Andhra Pradesh\", \"district\": \"Krishna\", \"mandal\": \"Gudivada\", \"soilType\": \"Black Cotton\", \"waterSource\": \"Canal\", \"expectedRent\": 32000.0, \"available\": true}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/land-listings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "land-listings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submit Lease Application",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"tenantName\": \"Kiran Kumar\", \"tenantPhone\": \"9876543299\", \"offeredRent\": 30000.0, \"proposedDuration\": \"2 Years\", \"experience\": \"10 years in paddy and maize\"}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/land-listings/land-demo-1/applications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "land-listings",
+                "land-demo-1",
+                "applications"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Business & Crops",
+      "item": [
+        {
+          "name": "Get Crops Listings",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/business-listings?type=crops",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "business-listings"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "crops"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Crop Listing",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"BPT 5204 Paddy Fine Grain\", \"category\": \"Food Grains & Cereals\", \"variety\": \"BPT 5204\", \"quantity\": 100.0, \"unit\": \"Quintals\", \"price\": 2400.0, \"location\": \"Guntur\", \"farmerName\": \"Ramesh Kumar\", \"farmerPhone\": \"9876543211\"}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/business-listings?type=crops",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "business-listings"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "crops"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Soil Testing",
+      "item": [
+        {
+          "name": "Get Soil Requests",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/soil-tests/requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "soil-tests",
+                "requests"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Soil Reports",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/soil-tests/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "soil-tests",
+                "reports"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Crop Diseases",
+      "item": [
+        {
+          "name": "Get Disease Requests",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/crop-diseases/requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "crop-diseases",
+                "requests"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Disease Reports",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/crop-diseases/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "crop-diseases",
+                "reports"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Daily Updates & Advisory",
+      "item": [
+        {
+          "name": "Get Daily Updates",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/daily-updates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "daily-updates"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vendor Services & Machinery",
+      "item": [
+        {
+          "name": "Get All Services",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/vendor-services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vendor-services"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Machinery Requests",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/vendor-services/machinery-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vendor-services",
+                "machinery-requests"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Panel",
+      "item": [
+        {
+          "name": "Admin Dashboard Stats",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/admin/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "dashboard"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Integration Bridge",
+      "item": [
+        {
+          "name": "Full Database Snapshot",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/bridge/snapshot",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bridge",
+                "snapshot"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

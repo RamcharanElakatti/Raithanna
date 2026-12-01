@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@source "./assets/pages/**/*.{js,jsx,ts,tsx}";
+
+
+.agent-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #557a68 #103d2d;
+}
+
+.agent-sidebar-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+
+.agent-sidebar-scroll::-webkit-scrollbar-track {
+  background: #103d2d;
+}
+
+.agent-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: #557a68;
+  border: 2px solid #103d2d;
+  border-radius: 999px;
+}
