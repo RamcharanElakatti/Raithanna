@@ -16,32 +16,19 @@ import {
 } from '../../../services/notificationRecipients.js'
 
 // eslint-disable-next-line react-refresh/only-export-components
-export function getAgentRequests(agentId) {
+export function getAgentRequests() {
   if (typeof window === 'undefined') {
     return agentRequests
   }
 
   try {
     const savedRequests = getAgentRequestsFromStorage()
-    const all = [
+    return [
       ...savedRequests,
       ...agentRequests.filter(
         (request) => !savedRequests.some((saved) => saved.id === request.id),
       ),
     ]
-    if (!agentId) return all
-    const cur = getCurrentUser()
-    const curMobile = cur?.mobile ? String(cur.mobile) : ''
-    const curName = cur?.fullName || cur?.name || ''
-    return all.filter((request) => {
-      const assigned = String(request.assignedAgent || request.agentId || '')
-      if (!assigned) return true
-      return (
-        assigned === String(agentId) ||
-        (curMobile && assigned === curMobile) ||
-        (curName && assigned.toLowerCase() === curName.toLowerCase())
-      )
-    })
   } catch (error) {
     console.error('Unable to load saved requests.', error)
     return [...agentRequests]
@@ -625,18 +612,20 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
           /\bwater\b/i.test(requirement) ? 'Water Testing' : null,
         ].filter(Boolean)
 
-        testTypes.forEach((testType) => {
-          addFarmerRequest({
-            farmerName: request.farmer || request.farmerName || 'Farmer',
-            farmerPhone: request.phone || request.farmerPhone || '',
-            location: request.location || '',
-            crop: request.crop || '',
-            requestedOn: request.requestedDate || '',
-            sourceRequestId: `${request.id}:${testType.toLowerCase().replace(/\s+/g, '-')}`,
-            testType,
-            details: requirementDetails[requirement] || '',
-          })
-        })
+        await Promise.all(
+          testTypes.map((testType) =>
+            addFarmerRequest({
+              farmerName: request.farmer || request.farmerName || 'Farmer',
+              farmerPhone: request.phone || request.farmerPhone || '',
+              location: request.location || '',
+              crop: request.crop || '',
+              requestedOn: request.requestedDate || '',
+              sourceRequestId: `${request.id}:${testType.toLowerCase().replace(/\s+/g, '-')}`,
+              testType,
+              details: requirementDetails[requirement] || '',
+            }),
+          ),
+        )
       } catch (error) {
         console.error('Unable to notify testing providers.', error)
         setNotice(
@@ -1176,15 +1165,21 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
 export default function AgentRequests() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('All statuses')
-  const [selectedRequestId, setSelectedRequestId] = useState(null)
+  const [selectedRequestId, setSelectedRequestId] = useState(() => {
+    if (typeof window === 'undefined') return null
+    return new URLSearchParams(window.location.search).get('requestId') || null
+  })
   const [currentUser, setCurrentUser] = useState(() => getCurrentUser())
   const [requests, setRequests] = useState(() => getAgentRequests(currentUser?.id))
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [acceptedSupplierResponses, setAcceptedSupplierResponses] = useState(() => new Map())
 
   useEffect(() => {
+    let active = true
     function loadAgentRequests(user) {
       const activeUser = user || getCurrentUser()
-      if (activeUser) setCurrentUser(activeUser)
+      if (activeUser && active) setCurrentUser(activeUser)
       const agentId = activeUser?.id ? String(activeUser.id) : ''
       const mobile = activeUser?.mobile || ''
       const name = activeUser?.fullName || activeUser?.name || ''
@@ -1200,18 +1195,25 @@ export default function AgentRequests() {
           } else if (res && Array.isArray(res.data)) {
             data = res.data
           }
-          setRequests(data)
+          if (active) {
+            setRequests(data)
+            setLoadError('')
+            setLoading(false)
+          }
           saveAgentRequestsToStorage(data)
         })
         .catch((err) => {
-          console.warn('Unable to load live agent requests from backend', err)
-          setRequests(getAgentRequests(agentId))
+          console.error('Unable to load live agent requests from backend', err)
+          if (active) {
+            setLoadError(err?.response?.data?.message || err?.message || 'Unable to load farmer requests from the database.')
+            setLoading(false)
+          }
         })
     }
 
     loadAgentRequests()
     initAuthSession().then((user) => {
-      if (user) loadAgentRequests(user)
+      if (user && active) loadAgentRequests(user)
     })
 
     function handleAuthChange(event) {
@@ -1220,23 +1222,24 @@ export default function AgentRequests() {
 
     function syncRequests() {
       const activeUser = getCurrentUser()
-      const fallback = getAgentRequests(activeUser?.id)
-      if (fallback && fallback.length > 0) {
-        setRequests(fallback)
+      const cached = getAgentRequests(activeUser?.id)
+      if (cached && cached.length > 0 && active) {
+        setRequests(cached)
       }
+      loadAgentRequests()
     }
 
     window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
     window.addEventListener('raithanna-agent-requests-updated', syncRequests)
-    window.addEventListener('storage', syncRequests)
     const interval = setInterval(() => loadAgentRequests(), 4000)
-    window.addEventListener('focus', () => loadAgentRequests())
+    const handleFocus = () => loadAgentRequests()
+    window.addEventListener('focus', handleFocus)
     return () => {
+      active = false
       clearInterval(interval)
       window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
       window.removeEventListener('raithanna-agent-requests-updated', syncRequests)
-      window.removeEventListener('storage', syncRequests)
-      window.removeEventListener('focus', () => loadAgentRequests())
+      window.removeEventListener('focus', handleFocus)
     }
   }, [])
 
@@ -1368,6 +1371,12 @@ export default function AgentRequests() {
               </p>
             </div>
           </header>
+
+          {loadError && (
+            <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700" role="alert">
+              {loadError}
+            </p>
+          )}
 
           <section
             aria-label="Farmer request summary"
@@ -1514,7 +1523,7 @@ export default function AgentRequests() {
                         <td className="px-4 py-3">
                           <div className="space-y-1">
                             <span
-                              className={`inline-flex rounded-full border px-2 py-1 text-[10px] font-semibold ${statusStyles[request.status]}`}
+                              className={`inline-flex rounded-full border px-2 py-1 text-[10px] font-semibold ${statusStyles[request.status] || 'border-slate-200 bg-slate-50 text-slate-700'}`}
                             >
                               {request.status}
                             </span>
@@ -1542,7 +1551,7 @@ export default function AgentRequests() {
                         className="px-4 py-12 text-center text-sm text-[#718074]"
                         colSpan={6}
                       >
-                        No requests match your search.
+                        {loading ? 'Loading farmer requests from database...' : 'No requests match your search.'}
                       </td>
                     </tr>
                   )}
@@ -1552,7 +1561,6 @@ export default function AgentRequests() {
 
             <div className="border-t border-[#edf0ed] px-4 py-3 text-[10px] text-[#9aa59c]">
               Showing {filteredRequests.length} of {requests.length} requests
-              · Sample farmer data
             </div>
           </section>
             </>

@@ -20,8 +20,6 @@ import {
   isUserFacingNotification,
 } from '../../services/notificationRecipients.js'
 
-const USER_STORAGE_KEY = 'raithannaUser'
-
 function getApiItems(response) {
   if (Array.isArray(response?.data)) return response.data
   return Array.isArray(response) ? response : []
@@ -110,11 +108,9 @@ function Navbar({ activePage }) {
     }
 
     syncUser()
-    window.addEventListener('storage', syncUser)
     window.addEventListener('raithanna-auth-change', syncUser)
 
     return () => {
-      window.removeEventListener('storage', syncUser)
       window.removeEventListener('raithanna-auth-change', syncUser)
     }
   }, [])

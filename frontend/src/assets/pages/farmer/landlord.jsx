@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { landService, leaseApplicationService } from '../../../services/tenancyService.js';
+import { resolveUploadedFileUrl, vendorServiceApi } from '../../../services/api.js';
+import { AUTH_CHANGE_EVENT, getCurrentUser, initAuthSession } from '../../../services/authSession.js';
 import {
   Plus,
   CheckCircle2,
@@ -28,24 +30,24 @@ function LeaseAgreementModal({ isOpen, onClose, agreement }) {
     const textContent = `
 ===========================================================
 RAITHANNA AGRICULTURAL FAIR TENANCY AGREEMENT
-Reference No: ${agreement.agreementNo || 'LSE-AGR-2026-001'}
-Date of Agreement: ${agreement.agreementDate || new Date().toISOString().split('T')[0]}
+Reference No: ${agreement.agreementNo || ''}
+Date of Agreement: ${agreement.agreementDate || ''}
 Status: ${agreement.status || 'Agreement Finalized'}
 ===========================================================
 
 1. PARTIES:
-   Landowner (Lessor): ${agreement.landowner || 'Venkat Rao'} (Contact: +91 ${agreement.landownerPhone || '9848099887'})
-   Tenant Farmer (Lessee): ${agreement.tenant || 'Krishna Murthy'} (Contact: +91 ${agreement.tenantPhone || '9848056789'})
+   Landowner (Lessor): ${agreement.landowner || '—'} (Contact: ${agreement.landownerPhone ? `+91 ${agreement.landownerPhone}` : '—'})
+   Tenant Farmer (Lessee): ${agreement.tenant || '—'} (Contact: ${agreement.tenantPhone ? `+91 ${agreement.tenantPhone}` : '—'})
 
 2. DEMISED FARMLAND PROPERTY:
    Land Name: ${agreement.landTitle || 'Farmland Parcel'}
-   Area & Location: ${agreement.landArea || '4.0 Acres at Turkayamjal, Ranga Reddy'}
-   Irrigation Source: ${agreement.waterFacility || 'Borewell with Solar Pump'}
+   Area & Location: ${agreement.landArea || '—'}
+   Irrigation Source: ${agreement.waterFacility || '—'}
 
 3. FINANCIAL & LEASE TERMS:
-   Agreed Lease Rent: ₹ ${Number(agreement.annualRent || 25000).toLocaleString()} / Acre / Year
-   Duration of Lease: ${agreement.duration || '2 Years'}
-   Payment Schedule: ${agreement.paymentSchedule || 'Half-yearly in two equal advance installments'}
+   Agreed Lease Rent: ₹ ${Number(agreement.annualRent || 0).toLocaleString()} / Acre / Year
+   Duration of Lease: ${agreement.duration || '—'}
+   Payment Schedule: ${agreement.paymentSchedule || 'As agreed by both parties'}
 
 4. COVENANTS AND RESPONSIBILITIES:
    - Tenant Farmer undertakes good agricultural stewardship, maintaining soil fertility.
@@ -88,7 +90,7 @@ Confirmed & Executed through Raithanna Ecosystem
               </div>
               <div>
                 <span className="text-[10px] font-black uppercase text-emerald-800 tracking-wider bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                  LEGAL DEMO AGREEMENT
+                  FAIR LEASE AGREEMENT
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-[#183b27] mt-0.5">
                   Fair Agricultural Tenancy Agreement
@@ -121,10 +123,10 @@ Confirmed & Executed through Raithanna Ecosystem
         <div className="bg-gradient-to-r from-emerald-50/90 to-green-50/70 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
           <div>
             <span className="text-gray-500 font-semibold">Agreement Reference: </span>
-            <strong className="text-emerald-950 font-black text-sm">{agreement.agreementNo || 'LSE-AGR-2026-99'}</strong>
+            <strong className="text-emerald-950 font-black text-sm">{agreement.agreementNo || '—'}</strong>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-gray-500">Execution Date: {agreement.agreementDate || '2026-11-11'}</span>
+            <span className="text-gray-500">Execution Date: {agreement.agreementDate || '—'}</span>
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-black text-[10px]">
               {agreement.status || 'Agreement Finalized'}
             </span>
@@ -135,14 +137,14 @@ Confirmed & Executed through Raithanna Ecosystem
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 space-y-1">
             <span className="text-[10px] font-black uppercase text-gray-500 block">Landowner (Lessor)</span>
-            <p className="font-extrabold text-sm text-[#183b27]">{agreement.landowner || 'Venkat Rao'}</p>
-            <p className="text-gray-600 font-medium">Contact: +91 {agreement.landownerPhone || '9848099887'}</p>
+            <p className="font-extrabold text-sm text-[#183b27]">{agreement.landowner || '—'}</p>
+            <p className="text-gray-600 font-medium">Contact: {agreement.landownerPhone ? `+91 ${agreement.landownerPhone}` : '—'}</p>
           </div>
 
           <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 space-y-1">
             <span className="text-[10px] font-black uppercase text-gray-500 block">Tenant Farmer (Lessee)</span>
-            <p className="font-extrabold text-sm text-[#183b27]">{agreement.tenant || 'Krishna Murthy'}</p>
-            <p className="text-gray-600 font-medium">Contact: +91 {agreement.tenantPhone || '9848056789'}</p>
+            <p className="font-extrabold text-sm text-[#183b27]">{agreement.tenant || '—'}</p>
+            <p className="text-gray-600 font-medium">Contact: {agreement.tenantPhone ? `+91 ${agreement.tenantPhone}` : '—'}</p>
           </div>
         </div>
 
@@ -152,17 +154,17 @@ Confirmed & Executed through Raithanna Ecosystem
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <span className="text-gray-500 block text-[11px]">Farmland Property</span>
-              <strong className="text-gray-900">{agreement.landTitle || 'Fertile Parcel'}</strong>
-              <p className="text-gray-500 text-[11px]">{agreement.landArea || '4.0 Acres'}</p>
+              <strong className="text-gray-900">{agreement.landTitle || 'Farmland Parcel'}</strong>
+              <p className="text-gray-500 text-[11px]">{agreement.landArea || '—'}</p>
             </div>
             <div>
               <span className="text-gray-500 block text-[11px]">Agreed Annual Rent</span>
-              <strong className="text-emerald-700 text-sm">₹ {Number(agreement.annualRent || 25000).toLocaleString()} / Acre / Year</strong>
-              <p className="text-gray-500 text-[11px]">{agreement.paymentSchedule || 'Half-yearly advance installments'}</p>
+              <strong className="text-emerald-700 text-sm">₹ {Number(agreement.annualRent || 0).toLocaleString()} / Acre / Year</strong>
+              <p className="text-gray-500 text-[11px]">{agreement.paymentSchedule || 'As agreed by both parties'}</p>
             </div>
             <div>
               <span className="text-gray-500 block text-[11px]">Lease Duration</span>
-              <strong className="text-gray-900">{agreement.duration || '2 Years'}</strong>
+              <strong className="text-gray-900">{agreement.duration || '—'}</strong>
             </div>
           </div>
         </div>
@@ -216,7 +218,7 @@ function TenantApplicationCard({
 
   const handleStartNegotiate = (app) => {
     setNegotiateAppId(app.id);
-    setCounterRent(String(app.offeredRent || land.proposedRent));
+    setCounterRent(String(app.offeredRent || land.proposedRent || land.expectedRent || ''));
   };
 
   const handleConfirmNegotiate = (appId) => {
@@ -234,7 +236,7 @@ function TenantApplicationCard({
         <div className="flex items-center gap-4">
           <img
             src={
-              land.photo ||
+              resolveUploadedFileUrl(land.photo || land.imageUrl) ||
               'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80'
             }
             alt={land.landName}
@@ -243,10 +245,10 @@ function TenantApplicationCard({
           <div>
             <h3 className="text-lg font-black text-[#183b27]">{land.landName}</h3>
             <p className="text-xs text-gray-500 font-semibold mt-0.5">
-              {land.area} {land.unit || 'Acres'} • {land.village}, {land.district} • {land.irrigation}
+              {land.area} {land.unit || 'Acres'} • {[land.village, land.district].filter(Boolean).join(', ') || land.location || 'Location pending'}{(land.irrigation || land.waterSource) ? ` • ${land.irrigation || land.waterSource}` : ''}
             </p>
             <p className="text-xs font-extrabold text-emerald-800 mt-1">
-              Asking Rent: ₹ {Number(land.proposedRent).toLocaleString()} / Acre / Year • Duration:{' '}
+              Asking Rent: ₹ {Number(land.proposedRent ?? land.expectedRent ?? 0).toLocaleString()} / Acre / Year • Duration:{' '}
               {land.leaseDuration || '2 Years'}
             </p>
           </div>
@@ -312,7 +314,7 @@ function TenantApplicationCard({
                           <span>Agreement Confirmed</span>
                         </div>
                         <span className="text-[10px] text-gray-500 font-semibold">
-                          Ref: {app.sampleAgreement?.agreementNo || 'LSE-AGR-2026-99'}
+                          Ref: {app.sampleAgreement?.agreementNo || app.agreementNo || app.id}
                         </span>
                         {onViewAgreement && (
                           <button
@@ -439,20 +441,24 @@ export default function Landlord() {
   const [newLand, setNewLand] = useState(initialFormState);
   const [photoPreview, setPhotoPreview] = useState('');
 
-  const ownerId = 'usr-3'; // Venkat Rao
+  const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
+  const ownerId = currentUser?.id ? String(currentUser.id) : '';
+  const ownerPhone = currentUser?.mobile || currentUser?.phone || '';
+  const ownerName = currentUser?.fullName || currentUser?.name || '';
 
-  useEffect(() => {
-    loadLands();
-    const handleStoreUpdate = () => loadLands();
-    window.addEventListener('raithanna-store-updated', handleStoreUpdate);
-    return () => window.removeEventListener('raithanna-store-updated', handleStoreUpdate);
-  }, []);
-
-  async function loadLands() {
+  const loadLands = useCallback(async (userOverride = undefined) => {
+    const activeUser = userOverride !== undefined ? userOverride : getCurrentUser();
+    const resolvedOwnerId = activeUser?.id ? String(activeUser.id) : '';
+    const resolvedOwnerPhone = activeUser?.mobile || activeUser?.phone || '';
+    if (!resolvedOwnerId && !resolvedOwnerPhone) {
+      setLands([]);
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
-      const list = await landService.getOwnerLands(ownerId);
+      const list = await landService.getOwnerLands(resolvedOwnerId, resolvedOwnerPhone);
       setLands(list || []);
     } catch (err) {
       console.error('Failed to load landowner parcels:', err);
@@ -460,7 +466,44 @@ export default function Landlord() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const syncAndLoad = (userObj) => {
+      if (!active) return;
+      setCurrentUser(userObj || null);
+      loadLands(userObj || null);
+    };
+
+    const existingUser = getCurrentUser();
+    if (existingUser) {
+      syncAndLoad(existingUser);
+    }
+
+    initAuthSession().then((hydratedUser) => {
+      if (active) {
+        syncAndLoad(hydratedUser || getCurrentUser());
+      }
+    });
+
+    const handleAuthChange = (event) => {
+      syncAndLoad(event?.detail ?? getCurrentUser());
+    };
+    const handleStoreUpdate = () => {
+      if (active) {
+        loadLands(getCurrentUser());
+      }
+    };
+
+    window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+    window.addEventListener('raithanna-store-updated', handleStoreUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+      window.removeEventListener('raithanna-store-updated', handleStoreUpdate);
+    };
+  }, [loadLands]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -479,12 +522,19 @@ export default function Landlord() {
     setPhotoPreview('');
   };
 
-  const handlePhotoUpload = (e) => {
+  const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const previewUrl = URL.createObjectURL(file);
-      setPhotoPreview(previewUrl);
-      setNewLand((prev) => ({ ...prev, photo: previewUrl }));
+    if (!file) return;
+    try {
+      const uploadRes = await vendorServiceApi.uploadFile(file);
+      const rawUrl = uploadRes?.data?.url || uploadRes?.url || uploadRes?.data || '';
+      const uploadedUrl = resolveUploadedFileUrl(typeof rawUrl === 'string' ? rawUrl : '');
+      if (uploadedUrl) {
+        setPhotoPreview(uploadedUrl);
+        setNewLand((prev) => ({ ...prev, photo: uploadedUrl }));
+      }
+    } catch (err) {
+      alert('Unable to upload land photo: ' + (err?.message || 'Upload failed'));
     }
   };
 
@@ -495,14 +545,20 @@ export default function Landlord() {
       return;
     }
 
+    const activeUser = currentUser || getCurrentUser();
+    const resolvedOwnerId = activeUser?.id ? String(activeUser.id) : ownerId;
+    const resolvedOwnerPhone = activeUser?.mobile || activeUser?.phone || ownerPhone;
+    const resolvedOwnerName = activeUser?.fullName || activeUser?.name || ownerName || 'Landowner';
+
     try {
       setIsSubmitting(true);
       await landService.createLandListing({
         ...newLand,
         landName: newLand.landName || `Parcel (Survey ${newLand.surveyNumber})`,
         terms: newLand.leaseConditions,
-        ownerName: 'Venkat Rao',
-        ownerPhone: '9848099887',
+        ownerId: resolvedOwnerId,
+        ownerName: resolvedOwnerName,
+        ownerPhone: resolvedOwnerPhone,
       });
       showToast('New farmland listing created with all prioritized details!');
       setShowAddListingModal(false);
@@ -554,7 +610,7 @@ export default function Landlord() {
       <div className="bg-gradient-to-br from-[#1b4332] via-[#2d6a4f] to-[#183b27] text-white p-6 sm:p-8 rounded-3xl shadow-xl shadow-[#183b27]/25 mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex-1">
           <span className="inline-block text-[11px] font-black uppercase tracking-wider text-emerald-300 bg-emerald-950/85 px-3 py-1 rounded-full border border-emerald-500/40 mb-2">
-            LANDOWNER MANAGEMENT HUB • DEMO 5
+            LANDOWNER MANAGEMENT HUB
           </span>
           <h1 className="text-2xl sm:text-4xl font-black leading-tight tracking-tight mb-2">
             Farmland Leasing & Tenant Management

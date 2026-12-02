@@ -36,6 +36,7 @@ import { getCurrentUser, AUTH_CHANGE_EVENT, initAuthSession } from '../../../ser
 import { resolveUploadedFileUrl, vendorServiceApi } from '../../../services/api.js'
 import {
   FARM_VISIT_REQUESTS_UPDATED_EVENT,
+  fetchFarmVisitRequests,
   getFarmVisitRequestsFromStorage,
 } from '../applicationStore.js'
 import { farmingTypeHierarchy, telanganaMandals } from './farmingTypes.js'
@@ -647,11 +648,12 @@ export default function BusinessDashboard() {
     reader.readAsDataURL(file)
   }
 
-  const loadRequestStats = useCallback(() => {
+  const loadRequestStats = useCallback(async () => {
     try {
       const { farmerId, farmerPhone } = getLoggedInFarmerInfo()
       const farmerPhoneDigits = String(farmerPhone || '').replace(/\D/g, '').slice(-10)
-      const requests = getFarmVisitRequestsFromStorage().filter((request) => {
+      const allRequests = await fetchFarmVisitRequests().catch(() => getFarmVisitRequestsFromStorage())
+      const requests = allRequests.filter((request) => {
         const requestPhoneDigits = String(request.farmerPhone || '').replace(/\D/g, '').slice(-10)
         return (
           (farmerId && request.farmerId && String(request.farmerId) === farmerId) ||
@@ -733,30 +735,15 @@ export default function BusinessDashboard() {
   }, [loadRequestStats])
 
   useEffect(() => {
-    function handleStorageChange(event) {
-      if (
-        event.key === null ||
-        event.key?.startsWith('raithanna-business-') ||
-        event.key === 'raithanna-land-listings' ||
-        event.key === 'farm-visit-requests-v1' ||
-        event.key === 'raithanna-agent-requests' ||
-        event.key === 'raithanna-farmer-crop-needs'
-      ) {
-        Promise.resolve().then(loadPostings)
-      }
-    }
-
     Promise.resolve().then(loadPostings)
     initAuthSession().then(() => loadPostings())
     window.addEventListener(AUTH_CHANGE_EVENT, loadPostings)
-    window.addEventListener('storage', handleStorageChange)
     window.addEventListener(FARM_VISIT_REQUESTS_UPDATED_EVENT, loadRequestStats)
     window.addEventListener(BUSINESS_LISTING_UPDATED_EVENT, loadPostings)
     window.addEventListener('raithanna-store-updated', loadPostings)
     window.addEventListener('raithanna-agent-requests-updated', loadPostings)
     return () => {
       window.removeEventListener(AUTH_CHANGE_EVENT, loadPostings)
-      window.removeEventListener('storage', handleStorageChange)
       window.removeEventListener(FARM_VISIT_REQUESTS_UPDATED_EVENT, loadRequestStats)
       window.removeEventListener(BUSINESS_LISTING_UPDATED_EVENT, loadPostings)
       window.removeEventListener('raithanna-store-updated', loadPostings)

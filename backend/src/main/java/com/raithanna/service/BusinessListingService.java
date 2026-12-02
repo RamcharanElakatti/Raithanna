@@ -30,15 +30,35 @@ public class BusinessListingService {
 
     public List<BusinessListing> getListingsByFarmer(String type, String farmerId, String phone) {
         String fid = (farmerId != null && !farmerId.isBlank()) ? farmerId.trim() : null;
-        String fphone = (phone != null && !phone.isBlank()) ? phone.trim() : null;
-        if (fid == null && fphone == null) {
+        String fphoneDigits = normalizePhoneDigits(phone);
+        String targetType = (type != null && !type.isBlank()) ? type.trim() : null;
+        if (fid == null && fphoneDigits.isEmpty()) {
             return List.of();
         }
-        return businessListingRepository.findByFarmerAndOptionalType(
-                (type != null && !type.isBlank()) ? type.trim() : null,
-                fid,
-                fphone
-        );
+        List<BusinessListing> candidates = targetType != null
+                ? businessListingRepository.findByTypeOrderByCreatedAtDesc(targetType)
+                : businessListingRepository.findAll(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt"));
+
+        return candidates.stream()
+                .filter(item ->
+                        (fid != null && fid.equals(item.getFarmerId() != null ? item.getFarmerId().trim() : ""))
+                                || (!fphoneDigits.isEmpty() && fphoneDigits.equals(normalizePhoneDigits(item.getFarmerPhone())))
+                )
+                .toList();
+    }
+
+    private String normalizePhoneDigits(String phone) {
+        if (phone == null) return "";
+        String digits = phone.replaceAll("\\D", "");
+        return digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
+    }
+
+    private boolean isListingBucketType(String value) {
+        if (value == null) return false;
+        return switch (value) {
+            case "crops", "inventory", "valueAddition", "storageFacilities", "projects" -> true;
+            default -> false;
+        };
     }
 
     public BusinessListing getListingById(String id) {
@@ -49,6 +69,11 @@ public class BusinessListingService {
     public BusinessListing createListing(String type, BusinessListing listing) {
         if (type == null || type.isBlank()) {
             type = "crops";
+        }
+        if ((listing.getItemType() == null || listing.getItemType().isBlank())
+                && listing.getType() != null && !listing.getType().isBlank()
+                && !isListingBucketType(listing.getType())) {
+            listing.setItemType(listing.getType());
         }
         listing.setType(type);
 
@@ -70,9 +95,11 @@ public class BusinessListingService {
                     ? listing.getCrop()
                     : (listing.getName() != null && !listing.getName().isBlank()
                     ? listing.getName()
+                    : (listing.getFacilityName() != null && !listing.getFacilityName().isBlank()
+                    ? listing.getFacilityName()
                     : (listing.getCategory() != null && !listing.getCategory().isBlank()
                     ? listing.getCategory()
-                    : "Produce Listing"));
+                    : "Produce Listing")));
             listing.setTitle(fallback);
         }
         if (listing.getCrop() == null || listing.getCrop().isBlank()) {
@@ -164,6 +191,26 @@ public class BusinessListingService {
         if (updates.getDescription() != null) existing.setDescription(updates.getDescription());
         if (updates.getHarvestDate() != null) existing.setHarvestDate(updates.getHarvestDate());
         if (updates.getAdditionalDetailsJson() != null) existing.setAdditionalDetailsJson(updates.getAdditionalDetailsJson());
+        if (updates.getItemType() != null) existing.setItemType(updates.getItemType());
+        else if (updates.getType() != null && !updates.getType().isBlank() && !isListingBucketType(updates.getType())) {
+            existing.setItemType(updates.getType());
+        }
+        if (updates.getDuration() != null) existing.setDuration(updates.getDuration());
+        if (updates.getListingSource() != null) existing.setListingSource(updates.getListingSource());
+        if (updates.getOrganicStatus() != null) existing.setOrganicStatus(updates.getOrganicStatus());
+        if (updates.getFacilityName() != null) existing.setFacilityName(updates.getFacilityName());
+        if (updates.getFacilityType() != null) existing.setFacilityType(updates.getFacilityType());
+        if (updates.getStorageType() != null) existing.setStorageType(updates.getStorageType());
+        if (updates.getTotalCapacity() != null) existing.setTotalCapacity(updates.getTotalCapacity());
+        if (updates.getAvailableCapacity() != null) existing.setAvailableCapacity(updates.getAvailableCapacity());
+        if (updates.getCapacityUnit() != null) existing.setCapacityUnit(updates.getCapacityUnit());
+        if (updates.getSuitableCrops() != null) existing.setSuitableCrops(updates.getSuitableCrops());
+        if (updates.getRentalPrice() != null) existing.setRentalPrice(updates.getRentalPrice());
+        if (updates.getWeightUnit() != null) existing.setWeightUnit(updates.getWeightUnit());
+        if (updates.getRentalDuration() != null) existing.setRentalDuration(updates.getRentalDuration());
+        if (updates.getCapacity() != null) existing.setCapacity(updates.getCapacity());
+        if (updates.getContact() != null) existing.setContact(updates.getContact());
+        if (updates.getDetails() != null) existing.setDetails(updates.getDetails());
 
         existing.setUpdatedAt(LocalDateTime.now());
         return businessListingRepository.save(existing);

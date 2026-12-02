@@ -93,4 +93,9 @@ public class UserService {
         user.setUpdatedAt(LocalDateTime.now());
         return userRepository.save(user);
     }
+
+    public void deleteProfile(Long id) {
+        User user = getUserById(id);
+        userRepository.delete(user);
+    }
 }

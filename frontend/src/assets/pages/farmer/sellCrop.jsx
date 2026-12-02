@@ -8,9 +8,14 @@ import {
   updateBusinessListing,
   BUSINESS_LISTING_UPDATED_EVENT,
 } from '../../../services/businessListings.js'
-import { buyerOrderApi, notificationMessageApi } from '../../../services/api.js'
+import { buyerOrderApi, notificationMessageApi, resolveUploadedFileUrl } from '../../../services/api.js'
 import { farmingTypeHierarchy } from './farmingTypes.js'
 import { getCurrentUser, AUTH_CHANGE_EVENT, initAuthSession } from '../../../services/authSession.js'
+
+function normalizePhoneDigits(phone) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  return digits.length > 10 ? digits.slice(-10) : digits
+}
 
 const fieldClass =
   'mt-2 w-full rounded-xl border border-[#d7e0eb] bg-white px-4 py-3 text-sm text-[#17243a] outline-none placeholder:text-[#8b9bb3] focus:border-green-700 focus:ring-2 focus:ring-green-100'
@@ -126,8 +131,13 @@ export default function SellCrop() {
       .catch(() => {})
 
     function handleAuth(event) {
-      const u = event?.detail || getCurrentUser()
-      if (u) setCurrentUser(u)
+      const u = event?.detail !== undefined ? event.detail : getCurrentUser()
+      setCurrentUser(u || null)
+      syncBusinessListingsFromBackend('crops')
+        .then((crops) => {
+          if (Array.isArray(crops)) setAllListings(crops)
+        })
+        .catch(() => {})
     }
 
     initAuthSession().then((u) => {
@@ -163,19 +173,19 @@ export default function SellCrop() {
   }, [])
 
   const [editingListing, setEditingListing] = useState(null)
-  const userPhone = currentUser?.mobile || ''
+  const userPhoneDigits = normalizePhoneDigits(currentUser?.mobile || currentUser?.phone)
   const userId = currentUser?.id ? String(currentUser.id) : ''
   const farmerCropListings = useMemo(() => {
-    if (!userId && !userPhone && !currentUser?.fullName) {
+    if (!userId && !userPhoneDigits && !currentUser?.fullName) {
       return []
     }
     const mine = allListings.filter((item) =>
       (userId && String(item.farmerId) === userId) ||
-      (userPhone && item.farmerPhone === userPhone) ||
+      (userPhoneDigits && normalizePhoneDigits(item.farmerPhone) === userPhoneDigits) ||
       (currentUser?.fullName && item.farmerName === currentUser.fullName)
     )
     return mine
-  }, [allListings, userId, userPhone, currentUser])
+  }, [allListings, userId, userPhoneDigits, currentUser])
   const selectedListingOrders = selectedListingForRequests
     ? buyerOrders.filter(
       (order) => String(order.listingId) === String(selectedListingForRequests.id),
@@ -663,7 +673,7 @@ export default function SellCrop() {
                   <img
                     alt={`${item.crop} crop`}
                     className="h-48 w-full object-cover"
-                    src={item.image || fallbackCropImage}
+                    src={resolveUploadedFileUrl(item.image || item.imageUrl) || fallbackCropImage}
                   />
                   <div className="flex flex-1 flex-col p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#64748b]">

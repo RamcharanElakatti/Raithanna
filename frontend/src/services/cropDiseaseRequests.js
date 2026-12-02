@@ -39,65 +39,43 @@ export function getCropDiseaseReports() {
 }
 
 export async function addCropDiseaseRequest(request) {
-  const savedRequest = {
+  const payload = {
     ...request,
     id: request.id || `crop-disease-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     createdAt: request.createdAt || new Date().toISOString(),
   };
 
-  const requests = getCropDiseaseRequests();
+  const response = await cropDiseaseApi.createRequest(payload);
+  const backendData = extractData(response, null);
+  const savedRequest = backendData?.id ? backendData : payload;
+
+  const currentList = getCropDiseaseRequests();
   memoryStore.setItem(
     CROP_DISEASE_REQUESTS_STORAGE_KEY,
-    JSON.stringify([savedRequest, ...requests.filter((r) => r.id !== savedRequest.id)]),
+    JSON.stringify([savedRequest, ...currentList.filter((r) => r.id !== savedRequest.id)]),
   );
   window.dispatchEvent(new Event(CROP_DISEASE_UPDATED_EVENT));
-
-  try {
-    const response = await cropDiseaseApi.createRequest(savedRequest);
-    const backendData = extractData(response, null);
-    if (backendData && backendData.id) {
-      const currentList = getCropDiseaseRequests();
-      const updatedList = currentList.map((r) => (r.id === savedRequest.id ? backendData : r));
-      memoryStore.setItem(CROP_DISEASE_REQUESTS_STORAGE_KEY, JSON.stringify(updatedList));
-      window.dispatchEvent(new Event(CROP_DISEASE_UPDATED_EVENT));
-      return backendData;
-    }
-  } catch (err) {
-    console.warn('[Axios API] Crop disease request create error:', err.message);
-  }
-
   return savedRequest;
 }
 
 export async function sendCropDiseaseReport(report) {
-  const savedReport = {
+  const payload = {
     ...report,
     id: report.id || `crop-report-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     sentAt: report.sentAt || new Date().toISOString(),
     createdAt: report.createdAt || new Date().toISOString(),
   };
 
-  const reports = getCropDiseaseReports();
+  const response = await cropDiseaseApi.createReport(payload);
+  const backendData = extractData(response, null);
+  const savedReport = backendData?.id ? backendData : payload;
+
+  const currentReports = getCropDiseaseReports();
   memoryStore.setItem(
     CROP_DISEASE_REPORTS_STORAGE_KEY,
-    JSON.stringify([savedReport, ...reports.filter((r) => r.id !== savedReport.id)]),
+    JSON.stringify([savedReport, ...currentReports.filter((r) => r.id !== savedReport.id)]),
   );
   window.dispatchEvent(new Event(CROP_DISEASE_UPDATED_EVENT));
-
-  try {
-    const response = await cropDiseaseApi.createReport(savedReport);
-    const backendData = extractData(response, null);
-    if (backendData && backendData.id) {
-      const currentReports = getCropDiseaseReports();
-      const updatedReports = currentReports.map((r) => (r.id === savedReport.id ? backendData : r));
-      memoryStore.setItem(CROP_DISEASE_REPORTS_STORAGE_KEY, JSON.stringify(updatedReports));
-      window.dispatchEvent(new Event(CROP_DISEASE_UPDATED_EVENT));
-      return backendData;
-    }
-  } catch (err) {
-    console.warn('[Axios API] Crop report sync error:', err.message);
-  }
-
   return savedReport;
 }
 

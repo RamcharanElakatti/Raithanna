@@ -48,17 +48,9 @@ export default function FarmerSidebar({ activePage }) {
       }
     }
 
-    function handleStorageChange(event) {
-      if (event.key === DAILY_UPDATES_KEY || event.key === null) {
-        refreshMarketPrices()
-      }
-    }
-
     refreshMarketPrices()
-    window.addEventListener('storage', handleStorageChange)
     window.addEventListener('raithanna-agri-daily-update', refreshMarketPrices)
     return () => {
-      window.removeEventListener('storage', handleStorageChange)
       window.removeEventListener('raithanna-agri-daily-update', refreshMarketPrices)
     }
   }, [])

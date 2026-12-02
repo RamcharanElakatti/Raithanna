@@ -4,10 +4,10 @@
  * Single source of truth: MySQL. Zero browser localStorage persistence.
  */
 
-import { syncPlatformDataFromBackend, purgeBrowserStorage } from './dataStore.js';
+import { syncPlatformDataFromBackend, memoryStore } from './dataStore.js';
 
 export async function clearAllLocalDummyData() {
-  purgeBrowserStorage();
+  memoryStore.clear();
 }
 
 export async function syncFromBackend() {

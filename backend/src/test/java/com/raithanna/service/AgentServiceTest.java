@@ -129,4 +129,35 @@ class AgentServiceTest {
                 ? statuses.get("Soil Testing")
                 : null);
     }
+
+    @Test
+    void returnsAllFarmerRequestsForLoggedInAgent() {
+        AgentRequest request = new AgentRequest();
+        request.setId("REQ-100");
+        request.setFarmerName("Ram");
+        request.setCrop("Mango");
+        request.setAssignedAgent("8");
+
+        when(agentRequestRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(request));
+
+        List<AgentRequest> results = agentService.getAgentRequestsByAgent("2", "9888888888", "abhi");
+
+        assertEquals(1, results.size());
+        assertEquals("REQ-100", results.get(0).getId());
+    }
+
+    @Test
+    void returnsSingleAgentRequestByIdWithDeserializedFields() {
+        AgentRequest request = new AgentRequest();
+        request.setId("REQ-200");
+        request.setFarmerName("Ram");
+        request.setRequirementsJson("[\"Soil Testing\"]");
+
+        when(agentRequestRepository.findById("REQ-200")).thenReturn(Optional.of(request));
+
+        AgentRequest loaded = agentService.getAgentRequestById("REQ-200");
+
+        assertEquals("REQ-200", loaded.getId());
+        assertEquals(List.of("Soil Testing"), loaded.getRequirements());
+    }
 }

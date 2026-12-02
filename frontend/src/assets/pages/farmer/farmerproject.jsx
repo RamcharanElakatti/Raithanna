@@ -152,15 +152,6 @@ const cropStages = ['Starting stage', 'Middle stage', 'Ending stage']
 
 const farmProducts = []
 
-const FARM_STORE_STORAGE_KEYS = new Set([
-  'raithanna-business-inventory-listings',
-  'raithanna-business-storage-facilities',
-  'raithanna-business-value-addition-listings',
-  FENCING_SERVICES_STORAGE_KEY,
-  IRRIGATION_SERVICES_STORAGE_KEY,
-  SEED_VENDOR_PRODUCTS_STORAGE_KEY,
-])
-
 function readInventoryData() {
   try {
     return {
@@ -1308,7 +1299,7 @@ function formatNeedLabel(question) {
   return labels[normalized] || normalized.replace(/^./, (letter) => letter.toUpperCase())
 }
 
-function persistCropNeedToAgentRequests(cropNeedForm, cropNeedId, existingRequestId) {
+async function persistCropNeedToAgentRequests(cropNeedForm, cropNeedId, existingRequestId) {
   if (typeof window === 'undefined') {
     return null
   }
@@ -1326,8 +1317,8 @@ function persistCropNeedToAgentRequests(cropNeedForm, cropNeedId, existingReques
     console.error('Unable to read the saved farmer profile.', error)
   }
 
-  const farmerName = savedUser?.fullName || savedUser?.name || 'New Farmer'
-  const farmerMobile = savedUser?.mobile || 'Pending'
+  const farmerName = savedUser?.fullName || savedUser?.name || ''
+  const farmerMobile = savedUser?.mobile || ''
   const farmerLocation = [
     savedUser?.village,
     savedUser?.mandal,
@@ -1371,10 +1362,10 @@ function persistCropNeedToAgentRequests(cropNeedForm, cropNeedId, existingReques
           .filter(({ name }) => cropNeedForm.needs[name] === 'Yes')
           .map(({ name, question }) => [formatNeedLabel(question), name]),
       ),
-      location: farmerLocation || 'Pending',
+      location: farmerLocation,
       status: existingRequest?.status ?? 'New',
       machine: '',
-      farmSize: cropNeedForm.landSize.trim() || 'Not specified',
+      farmSize: cropNeedForm.landSize.trim() || '',
       requestedDate:
         existingRequest?.requestedDate ??
         new Date().toLocaleDateString('en-GB', {
@@ -1382,8 +1373,8 @@ function persistCropNeedToAgentRequests(cropNeedForm, cropNeedId, existingReques
           month: 'short',
           year: 'numeric',
         }),
-      duration: '1 day',
-      budget: 'Pending',
+      duration: existingRequest?.duration ?? '',
+      budget: existingRequest?.budget ?? '',
       category: 'Crop Support',
       progress: {
         ...existingRequest?.progress,
@@ -1407,6 +1398,8 @@ function persistCropNeedToAgentRequests(cropNeedForm, cropNeedId, existingReques
       },
     }
 
+    await agentApi.createRequest(updatedRequest)
+
     const nextRequests =
       existingIndex >= 0
         ? savedRequests.map((request, index) =>
@@ -1414,11 +1407,6 @@ function persistCropNeedToAgentRequests(cropNeedForm, cropNeedId, existingReques
           )
         : [updatedRequest, ...savedRequests]
     saveAgentRequestsToStorage(nextRequests)
-
-    // Save request immediately to MySQL via backend API
-    agentApi.createRequest(updatedRequest).catch((err) => {
-      console.warn('[Axios API] Agent request persistence notice:', err?.message)
-    })
 
     return updatedRequest.id
   } catch (error) {
@@ -1489,15 +1477,7 @@ function FarmerProject() {
   }, [])
 
   useEffect(() => {
-    function syncInventoryListings(event) {
-      if (
-        event.type === 'storage'
-        && !FARM_STORE_STORAGE_KEYS.has(event.key)
-        && !event.key?.startsWith(LABOUR_SERVICES_STORAGE_PREFIX)
-        && event.key !== null
-      ) {
-        return
-      }
+    function syncInventoryListings() {
       setInventoryData(readInventoryData())
     }
 
@@ -1506,14 +1486,12 @@ function FarmerProject() {
     window.addEventListener(LABOUR_SERVICES_UPDATED_EVENT, syncInventoryListings)
     window.addEventListener(IRRIGATION_SERVICES_UPDATED_EVENT, syncInventoryListings)
     window.addEventListener(SEED_VENDOR_PRODUCTS_UPDATED_EVENT, syncInventoryListings)
-    window.addEventListener('storage', syncInventoryListings)
     return () => {
       window.removeEventListener(BUSINESS_LISTING_UPDATED_EVENT, syncInventoryListings)
       window.removeEventListener(FENCING_SERVICES_UPDATED_EVENT, syncInventoryListings)
       window.removeEventListener(LABOUR_SERVICES_UPDATED_EVENT, syncInventoryListings)
       window.removeEventListener(IRRIGATION_SERVICES_UPDATED_EVENT, syncInventoryListings)
       window.removeEventListener(SEED_VENDOR_PRODUCTS_UPDATED_EVENT, syncInventoryListings)
-      window.removeEventListener('storage', syncInventoryListings)
     }
   }, [])
 
@@ -2050,7 +2028,6 @@ function FarmerProject() {
       }
     }
 
-    window.addEventListener('storage', syncSavedCropNeeds)
     window.addEventListener(
       'raithanna-agent-requests-updated',
       syncSavedCropNeeds,
@@ -2060,7 +2037,6 @@ function FarmerProject() {
       syncSavedCropNeeds,
     )
     return () => {
-      window.removeEventListener('storage', syncSavedCropNeeds)
       window.removeEventListener(
         'raithanna-agent-requests-updated',
         syncSavedCropNeeds,
@@ -2130,7 +2106,7 @@ function FarmerProject() {
     setIsCropNeedFormOpen(true)
   }
 
-  function addCropNeed(event) {
+  async function addCropNeed(event) {
     event.preventDefault()
     const existingCrop = cropNeeds.find(
       (crop) => crop.id === editingCropNeedId,
@@ -2147,7 +2123,7 @@ function FarmerProject() {
     let agentRequestId
 
     try {
-      agentRequestId = persistCropNeedToAgentRequests(
+      agentRequestId = await persistCropNeedToAgentRequests(
         {
           cropName: cropNeedForm.cropName.trim(),
           landSize: cropNeedForm.landSize.trim(),
@@ -2158,15 +2134,15 @@ function FarmerProject() {
         cropNeedId,
         existingCrop?.agentRequestId,
       )
-    } catch {
-      setCropNeedError('Unable to save this request. Please try again.')
+    } catch (error) {
+      setCropNeedError(error?.message || 'Unable to save this request. Please try again.')
       return
     }
 
     const savedFarmer = currentUser || getCurrentUser()
     const currentUserId = savedFarmer?.id ? String(savedFarmer.id) : ''
     const currentMobile = savedFarmer?.mobile || savedFarmer?.phone || ''
-    const currentName = savedFarmer?.fullName || savedFarmer?.name || 'Farmer'
+    const currentName = savedFarmer?.fullName || savedFarmer?.name || ''
 
     const updatedCropNeed = {
       crop: cropNeedForm.cropName.trim(),
@@ -2197,50 +2173,56 @@ function FarmerProject() {
       },
     }
 
-    // Persist immediately to MySQL database via Spring Boot REST API
-    agentApi.createFarmerCropNeed(updatedCropNeed).catch((err) => {
-      console.warn('[Axios API] Crop need persistence notice:', err?.message)
-    })
+    try {
+      const savedRes = await agentApi.createFarmerCropNeed(updatedCropNeed)
+      const persistedNeed = savedRes?.data || updatedCropNeed
 
-    setCropNeeds((current) => {
-      const next = existingCrop
-        ? current.map((crop) =>
-            crop.id === editingCropNeedId ? updatedCropNeed : crop,
-          )
-        : [updatedCropNeed, ...current]
-      if (currentUserId) {
-        saveFarmerCropNeedsToStorage(next, currentUserId)
-      }
-      return next
-    })
-    setCropNeedError('')
-    setEditingCropNeedId(null)
-    setIsCropNeedFormOpen(false)
+      setCropNeeds((current) => {
+        const next = existingCrop
+          ? current.map((crop) =>
+              crop.id === editingCropNeedId ? persistedNeed : crop,
+            )
+          : [persistedNeed, ...current]
+        if (currentUserId) {
+          saveFarmerCropNeedsToStorage(next, currentUserId)
+        }
+        return next
+      })
+      setCropNeedError('')
+      setEditingCropNeedId(null)
+      setIsCropNeedFormOpen(false)
+    } catch (err) {
+      console.error('Unable to save crop need to database.', err)
+      setCropNeedError(err?.message || 'Unable to save crop need to database. Please try again.')
+    }
   }
 
-  function submitCropNeed(cropId) {
+  async function submitCropNeed(cropId) {
     const savedFarmer = currentUser || getCurrentUser()
     const currentUserId = savedFarmer?.id ? String(savedFarmer.id) : ''
+    const target = cropNeeds.find((cropNeed) => cropNeed.id === cropId)
+    if (!target) return
 
-    setCropNeeds((current) => {
-      const next = current.map((cropNeed) => {
-        if (cropNeed.id === cropId) {
-          const updated = {
-            ...cropNeed,
-            progress: { ...cropNeed.progress, submitted: true },
-          }
-          agentApi.createFarmerCropNeed(updated).catch((err) => {
-            console.warn('[Axios API] Crop need submit notice:', err?.message)
-          })
-          return updated
+    const updated = {
+      ...target,
+      progress: { ...target.progress, submitted: true },
+    }
+    try {
+      const savedRes = await agentApi.createFarmerCropNeed(updated)
+      const persisted = savedRes?.data || updated
+      setCropNeeds((current) => {
+        const next = current.map((cropNeed) => (cropNeed.id === cropId ? persisted : cropNeed))
+        if (currentUserId) {
+          saveFarmerCropNeedsToStorage(next, currentUserId)
         }
-        return cropNeed
+        return next
       })
-      if (currentUserId) {
-        saveFarmerCropNeedsToStorage(next, currentUserId)
-      }
-      return next
-    })
+      window.dispatchEvent(new Event('raithanna-agent-requests-updated'))
+      setCropNeedError('')
+    } catch (err) {
+      console.error('Unable to submit crop need.', err)
+      setCropNeedError(err?.message || 'Unable to submit crop need. Please try again.')
+    }
   }
 
   const filteredCropNeedNames = allCropNames.filter((cropName) =>

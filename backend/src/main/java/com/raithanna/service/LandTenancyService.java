@@ -25,15 +25,47 @@ public class LandTenancyService {
     private LeaseApplicationRepository leaseApplicationRepository;
 
     public List<LandListing> getAllLands() {
-        return landListingRepository.findAll();
+        return landListingRepository.findAllByOrderByCreatedAtDesc();
     }
 
     public List<LandListing> getAvailableLands() {
-        return landListingRepository.findByAvailable(true);
+        return landListingRepository.findByAvailableOrderByCreatedAtDesc(true);
     }
 
     public List<LandListing> getOwnerLands(String ownerId) {
-        return landListingRepository.findByOwnerId(ownerId);
+        return getOwnerLands(ownerId, null);
+    }
+
+    public List<LandListing> getOwnerLands(String ownerId, String ownerPhone) {
+        String normalizedOwnerId = (ownerId != null && !ownerId.isBlank() && !"_".equals(ownerId) && !"all".equalsIgnoreCase(ownerId))
+                ? ownerId.trim()
+                : null;
+        String normalizedPhoneDigits = normalizePhoneDigits(ownerPhone);
+        if (normalizedOwnerId == null && normalizedPhoneDigits.isEmpty()) {
+            return List.of();
+        }
+        return landListingRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(land ->
+                        (normalizedOwnerId != null && normalizedOwnerId.equals(land.getOwnerId() != null ? land.getOwnerId().trim() : ""))
+                                || (!normalizedPhoneDigits.isEmpty() && normalizedPhoneDigits.equals(normalizePhoneDigits(land.getOwnerPhone())))
+                )
+                .toList();
+    }
+
+    private String normalizePhoneDigits(String phone) {
+        if (phone == null) return "";
+        String digits = phone.replaceAll("\\D", "");
+        return digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
+    }
+
+    private String buildLandLocation(LandListing land) {
+        if (land.getLocation() != null && !land.getLocation().isBlank()) {
+            return land.getLocation().trim();
+        }
+        return java.util.stream.Stream.of(land.getVillage(), land.getMandal(), land.getDistrict(), land.getState())
+                .filter(part -> part != null && !part.isBlank())
+                .map(String::trim)
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
     public LandListing getLandById(String id) {
@@ -45,9 +77,11 @@ public class LandTenancyService {
         if (listing.getId() == null || listing.getId().isBlank()) {
             listing.setId("land-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6));
         }
-        if (listing.getUnit() == null) listing.setUnit("Acres");
+        if (listing.getUnit() == null || listing.getUnit().isBlank()) listing.setUnit("Acres");
         if (listing.getAvailable() == null) listing.setAvailable(true);
         if (listing.getCreatedAt() == null) listing.setCreatedAt(LocalDateTime.now());
+        String resolvedLocation = buildLandLocation(listing);
+        if (!resolvedLocation.isEmpty()) listing.setLocation(resolvedLocation);
 
         return landListingRepository.save(listing);
     }
@@ -55,6 +89,7 @@ public class LandTenancyService {
     public LandListing updateLandListing(String id, LandListing updates) {
         LandListing existing = getLandById(id);
 
+        if (updates.getSurveyNumber() != null) existing.setSurveyNumber(updates.getSurveyNumber());
         if (updates.getLandName() != null) existing.setLandName(updates.getLandName());
         if (updates.getArea() != null) existing.setArea(updates.getArea());
         if (updates.getUnit() != null) existing.setUnit(updates.getUnit());
@@ -64,12 +99,24 @@ public class LandTenancyService {
         if (updates.getVillage() != null) existing.setVillage(updates.getVillage());
         if (updates.getLocation() != null) existing.setLocation(updates.getLocation());
         if (updates.getSoilType() != null) existing.setSoilType(updates.getSoilType());
+        if (updates.getSoilFertility() != null) existing.setSoilFertility(updates.getSoilFertility());
+        if (updates.getRoadAccess() != null) existing.setRoadAccess(updates.getRoadAccess());
         if (updates.getWaterSource() != null) existing.setWaterSource(updates.getWaterSource());
         if (updates.getExpectedRent() != null) existing.setExpectedRent(updates.getExpectedRent());
         if (updates.getLeaseDuration() != null) existing.setLeaseDuration(updates.getLeaseDuration());
         if (updates.getPaymentFrequency() != null) existing.setPaymentFrequency(updates.getPaymentFrequency());
+        if (updates.getLegalAuthority() != null) existing.setLegalAuthority(updates.getLegalAuthority());
+        if (updates.getLeaseConditions() != null) existing.setLeaseConditions(updates.getLeaseConditions());
+        if (updates.getOwnershipDocument() != null) existing.setOwnershipDocument(updates.getOwnershipDocument());
+        if (updates.getSoilTestReport() != null) existing.setSoilTestReport(updates.getSoilTestReport());
+        if (updates.getNearbyFacilities() != null) existing.setNearbyFacilities(updates.getNearbyFacilities());
         if (updates.getAvailable() != null) existing.setAvailable(updates.getAvailable());
         if (updates.getImageUrl() != null) existing.setImageUrl(updates.getImageUrl());
+
+        if (updates.getLocation() == null && (updates.getVillage() != null || updates.getMandal() != null || updates.getDistrict() != null || updates.getState() != null)) {
+            String resolvedLocation = buildLandLocation(existing);
+            if (!resolvedLocation.isEmpty()) existing.setLocation(resolvedLocation);
+        }
 
         return landListingRepository.save(existing);
     }

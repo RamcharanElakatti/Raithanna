@@ -33,11 +33,6 @@ export default function DiseaseCase({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-bold text-gray-900">{request.farmerName}</h2>
-                {request.isDemo && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                    Sample
-                  </span>
-                )}
                 <span
                   className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
                     isReported

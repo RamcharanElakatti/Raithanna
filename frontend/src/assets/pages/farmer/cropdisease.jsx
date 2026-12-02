@@ -156,13 +156,11 @@ export default function CropDisease() {
       }
     }
 
-    window.addEventListener('storage', refreshCases)
     window.addEventListener(CROP_DISEASE_UPDATED_EVENT, refreshCases)
     window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
 
     return () => {
       clearInterval(pollInterval)
-      window.removeEventListener('storage', refreshCases)
       window.removeEventListener(CROP_DISEASE_UPDATED_EVENT, refreshCases)
       window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
     }

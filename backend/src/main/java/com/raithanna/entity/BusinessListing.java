@@ -134,6 +134,57 @@ public class BusinessListing {
     @Column(columnDefinition = "LONGTEXT")
     private String additionalDetailsJson;
 
+    @Column(length = 100)
+    private String itemType;
+
+    @Column(length = 50)
+    private String duration;
+
+    @Column(length = 50)
+    private String listingSource;
+
+    @Column(length = 50)
+    private String organicStatus;
+
+    @Column(length = 200)
+    private String facilityName;
+
+    @Column(length = 120)
+    private String facilityType;
+
+    @Column(length = 120)
+    private String storageType;
+
+    @Column(length = 50)
+    private String totalCapacity;
+
+    @Column(length = 50)
+    private String availableCapacity;
+
+    @Column(length = 50)
+    private String capacityUnit;
+
+    @Column(length = 255)
+    private String suitableCrops;
+
+    @Column(length = 50)
+    private String rentalPrice;
+
+    @Column(length = 50)
+    private String weightUnit;
+
+    @Column(length = 50)
+    private String rentalDuration;
+
+    @Column(length = 50)
+    private String capacity;
+
+    @Column(length = 50)
+    private String contact;
+
+    @Column(columnDefinition = "TEXT")
+    private String details;
+
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();
 
@@ -304,7 +355,77 @@ public class BusinessListing {
     public void setHarvestDate(String harvestDate) { this.harvestDate = harvestDate; }
 
     public String getAdditionalDetailsJson() { return additionalDetailsJson; }
-    public void setAdditionalDetailsJson(String additionalDetailsJson) { this.additionalDetailsJson = additionalDetailsJson; }
+    public void setAdditionalDetailsJson(String additionalDetailsJson) {
+        if (additionalDetailsJson != null || this.additionalDetailsJson == null) {
+            this.additionalDetailsJson = additionalDetailsJson;
+        }
+    }
+
+    public String getExtraDataJson() { return additionalDetailsJson; }
+    public void setExtraDataJson(String extraDataJson) {
+        if (extraDataJson != null && !extraDataJson.isBlank()) {
+            this.additionalDetailsJson = extraDataJson;
+        }
+    }
+
+    public String getItemType() { return itemType; }
+    public void setItemType(String itemType) { this.itemType = itemType; }
+
+    public String getDuration() { return duration; }
+    public void setDuration(String duration) { this.duration = duration; }
+
+    public String getListingSource() { return listingSource; }
+    public void setListingSource(String listingSource) { this.listingSource = listingSource; }
+
+    public String getOrganicStatus() { return organicStatus; }
+    public void setOrganicStatus(String organicStatus) { this.organicStatus = organicStatus; }
+
+    public String getFacilityName() {
+        return facilityName != null && !facilityName.isBlank() ? facilityName : getTitle();
+    }
+    public void setFacilityName(String facilityName) {
+        this.facilityName = facilityName;
+        if (facilityName != null && !facilityName.isBlank()) {
+            if (this.title == null || this.title.isBlank()) this.title = facilityName;
+            if (this.name == null || this.name.isBlank()) this.name = facilityName;
+        }
+    }
+
+    public String getFacilityType() { return facilityType; }
+    public void setFacilityType(String facilityType) { this.facilityType = facilityType; }
+
+    public String getStorageType() { return storageType; }
+    public void setStorageType(String storageType) { this.storageType = storageType; }
+
+    public String getTotalCapacity() { return totalCapacity; }
+    public void setTotalCapacity(String totalCapacity) { this.totalCapacity = totalCapacity; }
+
+    public String getAvailableCapacity() { return availableCapacity; }
+    public void setAvailableCapacity(String availableCapacity) { this.availableCapacity = availableCapacity; }
+
+    public String getCapacityUnit() { return capacityUnit; }
+    public void setCapacityUnit(String capacityUnit) { this.capacityUnit = capacityUnit; }
+
+    public String getSuitableCrops() { return suitableCrops; }
+    public void setSuitableCrops(String suitableCrops) { this.suitableCrops = suitableCrops; }
+
+    public String getRentalPrice() { return rentalPrice; }
+    public void setRentalPrice(String rentalPrice) { this.rentalPrice = rentalPrice; }
+
+    public String getWeightUnit() { return weightUnit; }
+    public void setWeightUnit(String weightUnit) { this.weightUnit = weightUnit; }
+
+    public String getRentalDuration() { return rentalDuration; }
+    public void setRentalDuration(String rentalDuration) { this.rentalDuration = rentalDuration; }
+
+    public String getCapacity() { return capacity; }
+    public void setCapacity(String capacity) { this.capacity = capacity; }
+
+    public String getContact() { return contact; }
+    public void setContact(String contact) { this.contact = contact; }
+
+    public String getDetails() { return details; }
+    public void setDetails(String details) { this.details = details; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

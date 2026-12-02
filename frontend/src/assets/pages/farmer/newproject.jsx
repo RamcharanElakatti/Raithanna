@@ -1,8 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useEffect, useState } from 'react'
 import { plantCropSubcategories } from './farmingTypes.js'
-
-const FARM_PROJECTS_STORAGE_KEY = 'raithanna-farmer-projects'
+import { businessListingApi } from '../../../services/api.js'
+import { AUTH_CHANGE_EVENT, getCurrentUser, initAuthSession } from '../../../services/authSession.js'
 
 export const cropProjectOptions = [
   ...new Set(plantCropSubcategories.flatMap((category) => category.crops)),
@@ -724,39 +724,108 @@ export default function CreateFarmProjectModal({
 }
 
 export function FarmProjectManager({ onOpenProgress, onProjectsChange }) {
-  const [farmProjects, setFarmProjects] = useState(() => {
-    try {
-      const savedProjects = window.localStorage.getItem(FARM_PROJECTS_STORAGE_KEY)
-      const parsedProjects = savedProjects ? JSON.parse(savedProjects) : []
-      if (!Array.isArray(parsedProjects)) {
-        throw new Error('Saved farm projects have an invalid format.')
-      }
-      return parsedProjects
-    } catch (error) {
-      console.error('Unable to load saved farm projects.', error)
-      return []
-    }
-  })
+  const [farmProjects, setFarmProjects] = useState([])
+  const [loadingProjects, setLoadingProjects] = useState(true)
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
   const [editingFarmProject, setEditingFarmProject] = useState(null)
   const [projectError, setProjectError] = useState('')
 
   useEffect(() => {
+    let active = true
+    async function loadProjects(userOverride = undefined) {
+      const user = userOverride !== undefined ? userOverride : getCurrentUser()
+      const farmerId = user?.id ? String(user.id) : ''
+      const phone = user?.mobile || user?.phone || ''
+      if (!farmerId && !phone) {
+        if (active) {
+          setFarmProjects([])
+          setLoadingProjects(false)
+        }
+        return
+      }
+      try {
+        setLoadingProjects(true)
+        const res = await businessListingApi.getMyListings('projects', farmerId, phone)
+        const items = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : [])
+        const mapped = items.map((item) => {
+          let extra = {}
+          try {
+            const rawExtra = item.extraDataJson || item.additionalDetailsJson
+            if (rawExtra) extra = JSON.parse(rawExtra)
+          } catch {
+            extra = {}
+          }
+          return { ...extra, ...item }
+        })
+        if (active) {
+          setFarmProjects(mapped)
+          setProjectError('')
+        }
+      } catch (error) {
+        console.error('Unable to load farm projects.', error)
+        if (active) {
+          setProjectError(error?.message || 'Unable to load your farm projects.')
+        }
+      } finally {
+        if (active) setLoadingProjects(false)
+      }
+    }
+
+    loadProjects(getCurrentUser())
+    initAuthSession().then((hydratedUser) => {
+      if (active) loadProjects(hydratedUser || getCurrentUser())
+    })
+    const handleAuthChange = (event) => {
+      if (active) loadProjects(event?.detail ?? getCurrentUser())
+    }
+    window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
+    return () => {
+      active = false
+      window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
+    }
+  }, [])
+
+  useEffect(() => {
     onProjectsChange(farmProjects)
   }, [farmProjects, onProjectsChange])
 
-  function saveFarmProject(project) {
+  async function saveFarmProject(project) {
+    const user = getCurrentUser()
+    const farmerId = user?.id ? String(user.id) : ''
+    const farmerPhone = user?.mobile || user?.phone || ''
+    const farmerName = user?.fullName || user?.name || ''
     const savedProject = {
       ...project,
-      id: project.id ?? `${project.typeId}-${farmProjects.length + 1}`,
+      id: project.id ?? `project-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type: project.type || 'projects',
+      title: project.title || project.name || project.crop || 'Farm Project',
+      farmerId,
+      farmerPhone,
+      farmerName,
     }
-    const updatedProjects = project.id
-      ? farmProjects.map((existingProject) =>
-          existingProject.id === project.id ? savedProject : existingProject,
-        )
-      : [savedProject, ...farmProjects]
+    const payload = {
+      ...savedProject,
+      extraDataJson: JSON.stringify(savedProject),
+    }
+
     try {
-      window.localStorage.setItem(FARM_PROJECTS_STORAGE_KEY, JSON.stringify(updatedProjects))
+      const res = project.id
+        ? await businessListingApi.updateListing('projects', project.id, payload)
+        : await businessListingApi.createListing('projects', payload)
+      const created = res?.data || savedProject
+      let extra = {}
+      try {
+        if (created.extraDataJson) extra = JSON.parse(created.extraDataJson)
+      } catch {
+        extra = {}
+      }
+      const normalized = { ...extra, ...created }
+
+      const updatedProjects = project.id
+        ? farmProjects.map((existingProject) =>
+            existingProject.id === project.id ? normalized : existingProject,
+          )
+        : [normalized, ...farmProjects]
       setFarmProjects(updatedProjects)
       setIsProjectModalOpen(false)
       setEditingFarmProject(null)
@@ -764,7 +833,7 @@ export function FarmProjectManager({ onOpenProgress, onProjectsChange }) {
       return true
     } catch (error) {
       console.error('Unable to save farm projects.', error)
-      setProjectError('Unable to save your project. Please try again.')
+      setProjectError(error?.message || 'Unable to save your project. Please try again.')
       return false
     }
   }
@@ -780,35 +849,44 @@ export function FarmProjectManager({ onOpenProgress, onProjectsChange }) {
     setEditingFarmProject(null)
   }
 
-  function submitFarmProject(projectId) {
-    const updatedProjects = farmProjects.map((project) =>
-      project.id === projectId
-        ? {
-            ...project,
-            submitted: true,
-            submittedAt: new Date().toISOString(),
-            progress: {
-              ...project.progress,
-              submitted: true,
-              agentNotified: project.progress?.agentNotified ?? false,
-              needStatuses: project.progress?.needStatuses ?? {},
-              completed: project.progress?.completed ?? false,
-            },
-          }
-        : project,
-    )
+  async function submitFarmProject(projectId) {
+    const targetProject = farmProjects.find((p) => p.id === projectId)
+    if (!targetProject) return
+
+    const updatedTarget = {
+      ...targetProject,
+      submitted: true,
+      submittedAt: new Date().toISOString(),
+      progress: {
+        ...targetProject.progress,
+        submitted: true,
+        agentNotified: targetProject.progress?.agentNotified ?? false,
+        needStatuses: targetProject.progress?.needStatuses ?? {},
+        completed: targetProject.progress?.completed ?? false,
+      },
+    }
+
     try {
-      window.localStorage.setItem(FARM_PROJECTS_STORAGE_KEY, JSON.stringify(updatedProjects))
+      await businessListingApi.updateListing('projects', projectId, {
+        ...updatedTarget,
+        extraDataJson: JSON.stringify(updatedTarget),
+      })
+      const updatedProjects = farmProjects.map((project) =>
+        project.id === projectId ? updatedTarget : project,
+      )
       setFarmProjects(updatedProjects)
       setProjectError('')
     } catch (error) {
       console.error('Unable to submit farm project.', error)
-      setProjectError('Unable to submit your project. Please try again.')
+      setProjectError(error?.message || 'Unable to submit your project. Please try again.')
     }
   }
 
   return (
     <>
+      {loadingProjects && (
+        <p className="mb-3 text-sm text-[#526057]">Loading projects...</p>
+      )}
       {projectError && (
         <p className="mb-4 w-full rounded-lg border border-red-100 bg-red-50 p-3 text-left text-sm text-red-800" role="alert">
           {projectError}

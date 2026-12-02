@@ -1,13 +1,11 @@
 /**
- * Raithanna Production In-Memory Data Store
- * Shared application data is stored in memory and synced with the backend.
- * Farmer crop needs also use a separate user-scoped browser cache for reload recovery.
+ * Raithanna In-Memory Data Cache
+ * Shared application data is fetched from backend APIs backed by MySQL.
  */
 
 import { bridgeApi } from './api';
 
 const inMemoryStore = new Map();
-export const FARMER_CROP_NEEDS_CACHE_PREFIX = 'raithanna-farmer-crop-needs-cache-v1';
 
 export const memoryStore = {
   getItem(key) {
@@ -31,69 +29,9 @@ export const memoryStore = {
 };
 
 /**
- * Wipe any legacy application data from browser storage so MySQL is the only truth
- */
-export function purgeBrowserStorage() {
-  if (typeof window === 'undefined') return;
-  try {
-    const keysToRemove = [
-      'raithannaUser',
-      'raithannaAdmin',
-      'raithanna-business-crop-listings',
-      'raithanna-business-inventory-listings',
-      'raithanna-business-value-addition-listings',
-      'raithanna-business-storage-facilities',
-      'raithanna-business-project-listings',
-      'raithanna-land-listings',
-      'raithanna-soil-requests',
-      'raithanna-soil-reports',
-      'raithanna-crop-disease-requests',
-      'raithanna-crop-disease-reports',
-      'raithanna-agri-expert-daily-updates',
-      'raithanna-fencing-services',
-      'raithanna-irrigation-services',
-      'raithanna-seed-vendor-products',
-      'raithanna-finance-insurance-services',
-      'raithanna-agent-requests',
-      'raithanna-agent-applications',
-      'raithanna-farmer-crop-needs',
-      'raithanna-farm-visit-requests',
-      'raithanna-farmer-contact-requests',
-      'raithanna-agent-vendor-profiles',
-      'raithanna-agent-vendor-statuses',
-      'raithanna_buyer_demo_orders',
-      'raithanna_buyer_orders',
-      'raithanna-machinery-requests',
-      'raithanna-storage-market-services',
-      'vendor_submitted_products',
-      'raithanna_user_statuses',
-      'raithanna_provider_statuses',
-      'raithanna_admin_settings'
-    ];
-
-    keysToRemove.forEach((k) => {
-      try { window.localStorage.removeItem(k); } catch (e) { }
-      try { window.sessionStorage.removeItem(k); } catch (e) { }
-    });
-
-    // Also remove any labour vendor keys
-    for (let i = window.localStorage.length - 1; i >= 0; i--) {
-      const key = window.localStorage.key(i);
-      const isCropNeedsCache = key?.startsWith(`${FARMER_CROP_NEEDS_CACHE_PREFIX}-`);
-      if (key && !isCropNeedsCache && (key.startsWith('raithanna') || key.startsWith('vendor'))) {
-        window.localStorage.removeItem(key);
-      }
-    }
-  } catch (err) {
-    console.warn('Storage purge notice:', err);
-  }
-}
-
-/**
- * Sync all platform data directly from MySQL database into in-memory store
+ * Sync platform snapshot from MySQL database into in-memory cache
  */
 export async function syncPlatformDataFromBackend() {
-  purgeBrowserStorage();
   try {
     const res = await bridgeApi.getSnapshot();
     if (!res || !res.success || !res.data) return;
@@ -145,8 +83,6 @@ export async function syncPlatformDataFromBackend() {
   }
 }
 
-// Auto purge browser storage on load and sync with MySQL
 if (typeof window !== 'undefined') {
-  purgeBrowserStorage();
   syncPlatformDataFromBackend();
 }

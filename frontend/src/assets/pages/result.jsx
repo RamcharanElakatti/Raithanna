@@ -21,6 +21,7 @@ import FarmingSearchBox from './common/FarmingSearchBox.jsx'
 import {
   createFarmVisitRequest,
   cancelFarmVisitRequestInStorage,
+  fetchFarmVisitRequests,
   getFarmVisitRequestsFromStorage,
   FARM_VISIT_REQUESTS_UPDATED_EVENT,
   updateFarmVisitRequestStatusInStorage,
@@ -302,34 +303,48 @@ function matchesPriceRange(price, range) {
 
 function FarmVisitRequestsPage() {
   const [user, setUser] = useState(getCurrentUser)
-  const [visitState, setVisitState] = useState({ requests: [], error: '' })
+  const [visitState, setVisitState] = useState({ requests: [], loading: true, error: '' })
 
   useEffect(() => {
-    function syncRequests() {
+    let active = true
+
+    async function syncRequests() {
       try {
-        setVisitState({ requests: getFarmVisitRequestsFromStorage(), error: '' })
+        const requests = await fetchFarmVisitRequests()
+        if (active) {
+          setVisitState({ requests, loading: false, error: '' })
+        }
       } catch (error) {
         console.error('Unable to refresh farm visit requests.', error)
-        setVisitState((current) => ({
-          ...current,
-          error: 'Farm visit requests could not be refreshed.',
-        }))
+        if (active) {
+          setVisitState((current) => ({
+            ...current,
+            requests: getFarmVisitRequestsFromStorage(),
+            loading: false,
+            error: error?.message || 'Farm visit requests could not be loaded from the database.',
+          }))
+        }
       }
+    }
+
+    function handleEventSync() {
+      setVisitState((current) => ({
+        ...current,
+        requests: getFarmVisitRequestsFromStorage(),
+      }))
     }
 
     function syncUser() {
       setUser(getCurrentUser())
-      setVisitState({ requests: [], error: '' })
       syncRequests()
     }
 
-    window.addEventListener(FARM_VISIT_REQUESTS_UPDATED_EVENT, syncRequests)
-    window.addEventListener('storage', syncRequests)
+    window.addEventListener(FARM_VISIT_REQUESTS_UPDATED_EVENT, handleEventSync)
     window.addEventListener(AUTH_CHANGE_EVENT, syncUser)
     syncUser()
     return () => {
-      window.removeEventListener(FARM_VISIT_REQUESTS_UPDATED_EVENT, syncRequests)
-      window.removeEventListener('storage', syncRequests)
+      active = false
+      window.removeEventListener(FARM_VISIT_REQUESTS_UPDATED_EVENT, handleEventSync)
       window.removeEventListener(AUTH_CHANGE_EVENT, syncUser)
     }
   }, [])
@@ -599,12 +614,10 @@ function FarmListingDetail({ post: initialPost, listings = harvestPosts, detailI
       }
     }
 
-    window.addEventListener('storage', syncUser)
     window.addEventListener('raithanna-auth-change', syncUser)
     syncUser()
 
     return () => {
-      window.removeEventListener('storage', syncUser)
       window.removeEventListener('raithanna-auth-change', syncUser)
     }
   }, [])
@@ -1087,11 +1100,9 @@ function ResultPage({ detailId, showFarmVisits = false }) {
       setUser(getCurrentUser())
     }
 
-    window.addEventListener('storage', syncUser)
     window.addEventListener('raithanna-auth-change', syncUser)
     syncUser()
     return () => {
-      window.removeEventListener('storage', syncUser)
       window.removeEventListener('raithanna-auth-change', syncUser)
     }
   }, [])

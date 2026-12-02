@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useRef } from 'react'
 import {
   BadgeCheck,
   BarChart3,
@@ -10,8 +10,7 @@ import {
   UsersRound,
   Warehouse,
 } from 'lucide-react'
-
-const SIDEBAR_SCROLL_KEY = 'raithanna-agent-sidebar-scroll'
+import agentLogo from '../../images/Logo.png'
 
 const navigationGroups = [
   {
@@ -44,31 +43,15 @@ export default function AgentSidebar() {
   const activePath = window.location.pathname.replace(/\/+$/, '') || '/'
   const scrollContainerRef = useRef(null)
 
-  useLayoutEffect(() => {
-    const scrollContainer = scrollContainerRef.current
-    if (!scrollContainer) return undefined
-
-    const savedScrollTop = Number(sessionStorage.getItem(SIDEBAR_SCROLL_KEY))
-    if (Number.isFinite(savedScrollTop)) {
-      scrollContainer.scrollTop = savedScrollTop
-    }
-
-    const saveScrollPosition = () => {
-      sessionStorage.setItem(SIDEBAR_SCROLL_KEY, String(scrollContainer.scrollTop))
-    }
-    scrollContainer.addEventListener('scroll', saveScrollPosition, { passive: true })
-
-    return () => {
-      scrollContainer.removeEventListener('scroll', saveScrollPosition)
-      saveScrollPosition()
-    }
-  }, [])
-
   return (
     <aside className="fixed bottom-0 left-0 top-[76px] z-40 flex w-[288px] flex-col bg-[#103d2d] text-white max-[760px]:top-[110px] max-[520px]:w-[184px]">
       <div className="flex h-20 shrink-0 items-center gap-3 border-b border-white/10 px-6 max-[520px]:px-3">
-        <div className="rounded-xl bg-lime-400 p-2.5 text-green-950">
-          <Sprout size={25} />
+        <div className="flex shrink-0 items-center justify-center rounded-xl bg-white px-2 py-1 shadow-sm">
+          <img
+            src={agentLogo}
+            alt="Raithanna"
+            className="h-9 w-12 object-contain"
+          />
         </div>
         <div className="min-w-0">
           <h1 className="text-xs font-bold tracking-tight sm:text-base">

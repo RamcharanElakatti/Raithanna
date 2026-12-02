@@ -1,6 +1,7 @@
 package com.raithanna.service;
 
 import com.raithanna.entity.BuyerOrder;
+import com.raithanna.exception.BadRequestException;
 import com.raithanna.exception.ResourceNotFoundException;
 import com.raithanna.repository.BuyerOrderRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,13 +30,13 @@ public class BuyerOrderService {
             order.setId("order-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6));
         }
         if (order.getBuyerName() == null || order.getBuyerName().isBlank()) {
-            order.setBuyerName("Buyer");
+            throw new BadRequestException("Buyer name is required.");
         }
         if (order.getBuyerPhone() == null || order.getBuyerPhone().isBlank()) {
-            order.setBuyerPhone("9876543210");
+            throw new BadRequestException("Buyer phone number is required.");
         }
         if (order.getCropName() == null || order.getCropName().isBlank()) {
-            order.setCropName("Agricultural Produce");
+            throw new BadRequestException("Crop name is required.");
         }
         if (order.getQuantity() == null) {
             order.setQuantity(1.0);

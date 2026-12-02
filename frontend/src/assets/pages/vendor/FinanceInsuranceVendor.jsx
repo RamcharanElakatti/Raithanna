@@ -783,11 +783,12 @@ export default function FinanceInsuranceVendorPage() {
   };
 
   const updateProfile = async (profile) => {
-    const updatedUser = { ...(user || {}), ...profile };
-    setCurrentUser(updatedUser);
-    if (user?.mobile) {
-      userApi.updateProfile(user.mobile, profile).catch(e => console.warn('Profile sync:', e));
+    if (!user?.mobile) {
+      throw new Error('Mobile number is required to save profile changes.');
     }
+    const res = await userApi.updateProfile(user.mobile, profile);
+    const updatedUser = res?.data || { ...(user || {}), ...profile };
+    setCurrentUser(updatedUser);
     setUser(updatedUser);
   };
 

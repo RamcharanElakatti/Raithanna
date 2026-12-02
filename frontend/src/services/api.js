@@ -1,11 +1,13 @@
 /**
  * Raithanna Production Axios API Client
- * Base URL: http://localhost:8080/api
+ * Uses VITE_API_BASE_URL in deployed environments and defaults to localhost:8080 locally.
  */
 
 import axios from 'axios';
 
-export const API_BASE_URL = 'http://localhost:8080/api';
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api'
+).replace(/\/+$/, '');
 
 export function resolveUploadedFileUrl(url) {
   if (typeof url !== 'string') return '';
@@ -74,6 +76,7 @@ export const userApi = {
   getUserById: (id) => api.get(`/users/${id}`),
   getUserByMobile: (mobile) => api.get(`/users/mobile/${mobile}`),
   updateProfile: (mobile, updates) => api.put(`/users/profile?mobile=${mobile}`, updates),
+  deleteOwnProfile: () => api.delete('/users/profile'),
   updateStatus: (id, status) => api.patch(`/users/${id}/status`, { status }),
   updateVendorStatus: (id, status) => api.patch(`/users/${id}/vendor-status`, { status }),
 };
@@ -82,7 +85,11 @@ export const userApi = {
 export const landApi = {
   getAllLands: () => api.get('/land-listings'),
   getAvailableLands: () => api.get('/land-listings/available'),
-  getOwnerLands: (ownerId) => api.get(`/land-listings/owner/${ownerId}`),
+  getOwnerLands: (ownerId, phone = '') => {
+    const idSeg = encodeURIComponent(ownerId || '_');
+    const qs = phone ? `?phone=${encodeURIComponent(phone)}` : '';
+    return api.get(`/land-listings/owner/${idSeg}${qs}`);
+  },
   getLandById: (id) => api.get(`/land-listings/${id}`),
   createLand: (data) => api.post('/land-listings', data),
   updateLand: (id, data) => api.put(`/land-listings/${id}`, data),
@@ -122,7 +129,8 @@ export const businessListingApi = {
 export const soilTestingApi = {
   getRequests: () => api.get('/soil-tests/requests'),
   createRequest: (data) => api.post('/soil-tests/requests', data),
-  acceptRequest: (id, testerId) => api.put(`/soil-tests/requests/${id}/accept`, { testerId }),
+  acceptRequest: (id, testerId) => api.put(`/soil-tests/requests/${id}/accept`, testerId ? { testerId } : {}),
+  rejectRequest: (id, testerId) => api.put(`/soil-tests/requests/${id}/reject`, testerId ? { testerId } : {}),
   getReports: () => api.get('/soil-tests/reports'),
   createReport: (data) => api.post('/soil-tests/reports', data),
 };
@@ -231,6 +239,7 @@ export const adminApi = {
   getSession: () => api.get('/admin/auth/session'),
   logout: () => api.post('/admin/auth/logout'),
   getUsers: () => api.get('/admin/users'),
+  getVendorDetails: (id) => api.get(`/admin/vendors/${id}/details`),
   updateUserStatus: (id, status) => api.patch(`/admin/users/${id}/status`, { status }),
   getDashboardStats: () => api.get('/admin/dashboard'),
   getSettings: () => api.get('/admin/settings'),
@@ -248,7 +257,15 @@ export const notificationMessageApi = {
   sendMessage: (data) => api.post('/messages', data),
 };
 
-// 13. Bridge Snapshot API
+// 13. Farm Visit Requests APIs
+export const farmVisitApi = {
+  getRequests: () => api.get('/farm-visits'),
+  createRequest: (data) => api.post('/farm-visits', data),
+  updateStatus: (id, status) => api.patch(`/farm-visits/${id}/status`, { status }),
+  deleteRequest: (id) => api.delete(`/farm-visits/${id}`),
+};
+
+// 14. Bridge Snapshot API
 export const bridgeApi = {
   getSnapshot: () => api.get('/bridge/snapshot'),
 };

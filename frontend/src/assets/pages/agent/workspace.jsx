@@ -7,7 +7,9 @@ import { getCurrentUser, AUTH_CHANGE_EVENT, initAuthSession } from '../../../ser
 import {
   agentApi,
   dailyUpdateApi,
+  farmVisitApi,
   resolveUploadedFileUrl,
+  soilTestingApi,
   userApi,
   vendorServiceApi,
 } from '../../../services/api.js'
@@ -656,7 +658,7 @@ export function FarmerProfilesPage() {
         return {
           id: p.id || p.userId || `${farmerName}-${p.phone || p.mobile || ''}`,
           farmer: farmerName,
-          location: p.location || [p.village, p.mandal, p.district].filter(Boolean).join(', ') || 'Peddapuram, East Godavari',
+          location: p.location || [p.village, p.mandal, p.district].filter(Boolean).join(', ') || 'Location not provided',
           crop: p.crop || p.primaryCrop || 'General Farming',
           farmSize: p.farmSize || 'Not specified',
           phone: p.phone || p.mobile || 'Pending',
@@ -677,7 +679,7 @@ export function FarmerProfilesPage() {
           unique.set(key, {
             id: key,
             farmer: farmerName,
-            location: request.location || 'Peddapuram, East Godavari',
+            location: request.location || 'Location not provided',
             crop: request.crop || 'Crop Need',
             farmSize: request.farmSize || request.landArea || 'Not specified',
             phone: request.phone || request.farmerPhone || 'Pending',
@@ -729,7 +731,7 @@ export function FarmerProfilesPage() {
                       {farmer.status || 'Active'}
                     </span>
                   </div>
-                  <p className="truncate text-xs text-gray-500">{farmer.location || 'Peddapuram, East Godavari'}</p>
+                  <p className="truncate text-xs text-gray-500">{farmer.location || 'Location not provided'}</p>
                 </div>
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
@@ -747,8 +749,6 @@ export function FarmerProfilesPage() {
   )
 }
 
-const dummyVendors = []
-
 function vendorProfileId(vendor) {
   const identity = vendor.email || vendor.phone || vendor.name || 'unknown'
   return `vendor-${String(identity).trim().toLowerCase()}`
@@ -764,12 +764,12 @@ function getVendorProfiles() {
     status: 'Pending',
     source: 'product-submission',
   }))
-  const catalogProfiles = [...vendorDirectory, ...dummyVendors].map((vendor) => ({
+  const catalogProfiles = vendorDirectory.map((vendor) => ({
     ...vendor,
     id: vendorProfileId(vendor),
     businessName: vendor.name,
     status: vendor.status || (vendor.verified ? 'Active' : 'Pending'),
-    source: 'sample',
+    source: 'directory',
   }))
   const profilesById = new Map()
   ;[...catalogProfiles, ...submittedProfiles, ...registeredProfiles].forEach((vendor) => {
@@ -990,11 +990,9 @@ export function VendorProfilePage() {
     refresh()
     syncBackendVendors()
     window.addEventListener(VENDOR_PROFILES_UPDATED_EVENT, refresh)
-    window.addEventListener('storage', refresh)
     return () => {
       active = false
       window.removeEventListener(VENDOR_PROFILES_UPDATED_EVENT, refresh)
-      window.removeEventListener('storage', refresh)
     }
   }, [])
 
@@ -1004,29 +1002,31 @@ export function VendorProfilePage() {
       .includes(query.toLowerCase()),
   )
 
-  function updateStatus(vendor, status) {
+  async function updateStatus(vendor, status) {
     if (status === 'Rejected' || status === 'Blocked') {
       setPendingAction({ vendor, status })
       return
     }
     try {
-      updateAgentVendorStatus(vendor, status)
-      setVendors(getVendorProfiles())
+      await updateAgentVendorStatus(vendor, status)
+      setVendors((current) => current.map((v) => (v.id === vendor.id ? { ...v, status } : v)))
       setStatusError('')
     } catch (error) {
-      setStatusError(error.message)
+      setStatusError(error?.message || 'Unable to update vendor status.')
     }
   }
 
-  function confirmStatusChange() {
+  async function confirmStatusChange() {
     if (!pendingAction) return
     try {
-      updateAgentVendorStatus(pendingAction.vendor, pendingAction.status)
-      setVendors(getVendorProfiles())
+      await updateAgentVendorStatus(pendingAction.vendor, pendingAction.status)
+      setVendors((current) =>
+        current.map((v) => (v.id === pendingAction.vendor.id ? { ...v, status: pendingAction.status } : v)),
+      )
       setStatusError('')
       setPendingAction(null)
     } catch (error) {
-      setStatusError(error.message)
+      setStatusError(error?.message || 'Unable to update vendor status.')
     }
   }
 
@@ -1219,12 +1219,10 @@ export function VendorDataPage() {
       if (document.visibilityState === 'visible') refresh()
     }
     updateEvents.forEach((eventName) => window.addEventListener(eventName, refresh))
-    window.addEventListener('storage', refresh)
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refreshWhenVisible)
     return () => {
       updateEvents.forEach((eventName) => window.removeEventListener(eventName, refresh))
-      window.removeEventListener('storage', refresh)
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
@@ -2523,7 +2521,7 @@ function GenericVendorDetailsDialog({ vendor, onClose }) {
 }
 
 export function AgentDailyUpdatesPage() {
-  const [updates, setUpdates] = useState(() => sortDailyUpdates(readKey(DAILY_UPDATES_KEY)))
+  const [updates, setUpdates] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -2535,14 +2533,13 @@ export function AgentDailyUpdatesPage() {
         const response = await dailyUpdateApi.getAllUpdates()
         const remoteUpdates = getDailyUpdateItems(response)
         if (active) {
-          setUpdates(mergeDailyUpdates(readKey(DAILY_UPDATES_KEY), remoteUpdates))
+          setUpdates(sortDailyUpdates(remoteUpdates))
           setError('')
         }
       } catch (loadError) {
         console.error('Unable to load daily updates for the agent workspace.', loadError)
         if (active) {
-          setUpdates(sortDailyUpdates(readKey(DAILY_UPDATES_KEY)))
-          setError('Could not refresh daily updates from the server. Showing saved updates.')
+          setError(loadError?.message || 'Could not load daily updates from the database.')
         }
       } finally {
         if (active) setLoading(false)
@@ -2550,7 +2547,6 @@ export function AgentDailyUpdatesPage() {
     }
 
     function handleDailyUpdate() {
-      setUpdates(sortDailyUpdates(readKey(DAILY_UPDATES_KEY)))
       refreshDailyUpdates()
     }
 
@@ -2604,51 +2600,251 @@ export function AgentDailyUpdatesPage() {
   )
 }
 
-export function BookingsPage() {
-  const [query, setQuery] = useState('')
+function unwrapApiList(res) {
+  if (res && res.success && Array.isArray(res.data)) return res.data
+  if (Array.isArray(res)) return res
+  if (res && Array.isArray(res.data)) return res.data
+  return []
+}
+
+function normalizeBookingProgressLabel(item) {
+  const progressMap = item?.progress?.needStatuses
+  if (!progressMap || typeof progressMap !== 'object') return ''
+  const entries = Object.values(progressMap)
+  if (entries.length === 0) return ''
+  const doneCount = entries.filter(Boolean).length
+  return `${doneCount}/${entries.length} steps`
+}
+
+async function fetchAgentTrackingRecords(activeUser) {
+  const agentId = activeUser?.id ? String(activeUser.id) : ''
+  const mobile = activeUser?.mobile || ''
+  const name = activeUser?.fullName || activeUser?.name || ''
+
+  const [agentRes, soilRes, machineryRes, visitRes] = await Promise.allSettled([
+    agentApi.getRequests(agentId, mobile, name),
+    soilTestingApi.getRequests(),
+    vendorServiceApi.getMachineryRequests(),
+    farmVisitApi.getRequests(),
+  ])
+
+  const allRejected = [agentRes, soilRes, machineryRes, visitRes].every((r) => r.status === 'rejected')
+  if (allRejected) {
+    throw agentRes.reason || new Error('Unable to load booking & tracking data from the server.')
+  }
+
+  const cropRequests = agentRes.status === 'fulfilled'
+    ? unwrapApiList(agentRes.value).map((item) => ({
+        id: item.id,
+        category: item.category || 'Crop Support',
+        farmer: item.farmer || item.farmerName || 'Farmer',
+        location: item.location || '',
+        service: (item.requirements || []).join(', ') || item.crop || 'Crop Support',
+        scheduleDate: item.requestedDate || 'Pending',
+        scheduleDetail: item.duration || '',
+        status: item.status || 'New',
+        progressDetail: normalizeBookingProgressLabel(item),
+        createdAt: item.createdAt || '',
+      }))
+    : []
+
+  const soilRequests = soilRes.status === 'fulfilled'
+    ? unwrapApiList(soilRes.value).map((item) => ({
+        id: item.id,
+        category: 'Soil Testing',
+        farmer: item.farmerName || 'Farmer',
+        location: item.location || '',
+        service: item.crop ? `Soil Testing (${item.crop})` : 'Soil Testing',
+        scheduleDate: item.requestedOn || 'Pending',
+        scheduleDetail: item.farmerPhone ? `+91 ${item.farmerPhone}` : '',
+        status: item.status || 'Pending',
+        progressDetail: '',
+        createdAt: item.createdAt || '',
+      }))
+    : []
+
+  const machineryRequests = machineryRes.status === 'fulfilled'
+    ? unwrapApiList(machineryRes.value).map((item) => ({
+        id: item.id,
+        category: 'Machinery Booking',
+        farmer: item.farmerName || 'Farmer',
+        location: item.location || '',
+        service: item.acres ? `${item.machineryType} (${item.acres} acres)` : (item.machineryType || 'Machinery'),
+        scheduleDate: item.date || 'Pending',
+        scheduleDetail: item.farmerPhone ? `+91 ${item.farmerPhone}` : '',
+        status: item.status || 'Pending',
+        progressDetail: '',
+        createdAt: item.createdAt || '',
+      }))
+    : []
+
+  const farmVisits = visitRes.status === 'fulfilled'
+    ? unwrapApiList(visitRes.value).map((item) => ({
+        id: item.id,
+        category: 'Farm Visit',
+        farmer: item.farmer || item.visitorName || 'Farmer',
+        location: item.mandal || '',
+        service: `Farm Visit · ${item.crop || 'Farm'}${item.visitorName ? ` (Visitor: ${item.visitorName})` : ''}`,
+        scheduleDate: item.visitDate || 'Pending',
+        scheduleDetail: item.visitTime || '',
+        status: item.status || 'Pending',
+        progressDetail: '',
+        createdAt: item.submittedAt || '',
+      }))
+    : []
+
+  return [...cropRequests, ...soilRequests, ...machineryRequests, ...farmVisits].sort((a, b) => {
+    const timeA = Date.parse(a.createdAt || '') || 0
+    const timeB = Date.parse(b.createdAt || '') || 0
+    return timeB - timeA
+  })
+}
+
+function useAgentTrackingRecords() {
   const [currentUser, setCurrentUser] = useState(() => getCurrentUser())
-  const [requests, setRequests] = useState(() => getAgentRequests(currentUser?.id))
+  const [records, setRecords] = useState(() =>
+    getAgentRequests(currentUser?.id).map((item) => ({
+      id: item.id,
+      category: item.category || 'Crop Support',
+      farmer: item.farmer || item.farmerName || 'Farmer',
+      location: item.location || '',
+      service: (item.requirements || []).join(', ') || item.crop || 'Crop Support',
+      scheduleDate: item.requestedDate || 'Pending',
+      scheduleDetail: item.duration || '',
+      status: item.status || 'New',
+      progressDetail: normalizeBookingProgressLabel(item),
+      createdAt: item.createdAt || '',
+    })),
+  )
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    function loadRequests(user) {
-      const active = user || getCurrentUser()
-      if (active) setCurrentUser(active)
-      const agentId = active?.id ? String(active.id) : ''
-      const mobile = active?.mobile || ''
-      const name = active?.fullName || active?.name || ''
-      agentApi
-        .getRequests(agentId, mobile, name)
-        .then((res) => {
-          if (res && res.success && Array.isArray(res.data)) {
-            setRequests(res.data)
-          } else if (Array.isArray(res)) {
-            setRequests(res)
-          }
-        })
-        .catch(() => setRequests(getAgentRequests(agentId)))
+    let active = true
+
+    async function load(userOverride = undefined) {
+      const resolvedUser = userOverride !== undefined ? userOverride : getCurrentUser()
+      if (!resolvedUser?.id && !resolvedUser?.mobile) {
+        if (active) setLoading(false)
+        return
+      }
+      if (active) {
+        setCurrentUser(resolvedUser)
+        setLoading(true)
+      }
+      try {
+        const list = await fetchAgentTrackingRecords(resolvedUser)
+        if (active) {
+          setRecords(list)
+          setError('')
+        }
+      } catch (err) {
+        console.error('Unable to load bookings from database:', err)
+        if (active) {
+          setError('Unable to load booking & tracking data from the server. Please try again.')
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
     }
-    loadRequests()
-    initAuthSession().then((u) => { if (u) loadRequests(u) })
-    const handler = (e) => loadRequests(e.detail)
-    window.addEventListener(AUTH_CHANGE_EVENT, handler)
-    window.addEventListener('raithanna-agent-requests-updated', () => loadRequests())
+
+    const existing = getCurrentUser()
+    if (existing) {
+      load(existing)
+    }
+
+    initAuthSession().then((hydrated) => {
+      if (active) {
+        load(hydrated || getCurrentUser())
+      }
+    })
+
+    const handleAuth = (event) => {
+      if (active) load(event?.detail ?? getCurrentUser())
+    }
+    const handleRefresh = () => {
+      if (active) load(getCurrentUser())
+    }
+
+    window.addEventListener(AUTH_CHANGE_EVENT, handleAuth)
+    window.addEventListener('raithanna-agent-requests-updated', handleRefresh)
+    window.addEventListener('raithanna-soil-requests-updated', handleRefresh)
     return () => {
-      window.removeEventListener(AUTH_CHANGE_EVENT, handler)
-      window.removeEventListener('raithanna-agent-requests-updated', () => loadRequests())
+      active = false
+      window.removeEventListener(AUTH_CHANGE_EVENT, handleAuth)
+      window.removeEventListener('raithanna-agent-requests-updated', handleRefresh)
+      window.removeEventListener('raithanna-soil-requests-updated', handleRefresh)
     }
   }, [])
 
-  const activeRequests = requests.filter((item) => item.status !== 'Completed' && item.status !== 'Cancelled')
+  return { records, loading, error }
+}
+
+export function BookingsPage() {
+  const [query, setQuery] = useState('')
+  const { records, loading, error } = useAgentTrackingRecords()
+
+  const activeRequests = records.filter((item) => {
+    const normalized = String(item.status || '').trim().toLowerCase()
+    return normalized !== 'completed' && normalized !== 'cancelled' && normalized !== 'rejected'
+  })
   const filtered = activeRequests.filter((item) =>
-    `${item.id} ${item.farmer || item.farmerName} ${item.location} ${item.status}`.toLowerCase().includes(query.toLowerCase()),
+    `${item.id} ${item.category} ${item.farmer} ${item.location} ${item.service} ${item.status}`.toLowerCase().includes(query.toLowerCase()),
   )
 
   return (
     <AgentWorkspace title="Booking & Tracking" subtitle="Monitor active farmer services from confirmation to completion." search={query} onSearch={setQuery}>
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+      {error && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {error}
+        </div>
+      )}
+      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="bg-gray-50 text-xs uppercase text-gray-500"><tr><th className="px-5 py-3">Request</th><th className="px-5 py-3">Farmer</th><th className="px-5 py-3">Service</th><th className="px-5 py-3">Schedule</th><th className="px-5 py-3">Progress</th></tr></thead>
-          <tbody>{filtered.map((item) => <tr className="border-t border-gray-100" key={item.id}><td className="px-5 py-4 font-bold">{item.id}</td><td className="px-5 py-4">{item.farmer || item.farmerName || 'Farmer'}<p className="text-xs text-gray-500">{item.location}</p></td><td className="px-5 py-4">{(item.requirements || []).join(', ')}</td><td className="px-5 py-4">{item.requestedDate || 'Pending'}<p className="text-xs text-gray-500">{item.duration || ''}</p></td><td className="px-5 py-4"><span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">{item.status}</span></td></tr>)}</tbody>
+          <tbody>
+            {loading && filtered.length === 0 ? (
+              <tr>
+                <td className="px-5 py-10 text-center text-sm text-gray-500" colSpan={5}>
+                  Loading active bookings &amp; tracking records...
+                </td>
+              </tr>
+            ) : filtered.length === 0 ? (
+              <tr>
+                <td className="px-5 py-10 text-center text-sm text-gray-500" colSpan={5}>
+                  {query
+                    ? 'No matching active bookings found.'
+                    : 'No active bookings found right now. Check Completed Requests for finished services.'}
+                </td>
+              </tr>
+            ) : (
+              filtered.map((item) => (
+                <tr className="border-t border-gray-100" key={`${item.category}-${item.id}`}>
+                  <td className="px-5 py-4 font-bold">
+                    {item.id}
+                    <p className="mt-0.5 text-xs font-medium text-gray-500">{item.category}</p>
+                  </td>
+                  <td className="px-5 py-4">
+                    {item.farmer}
+                    <p className="text-xs text-gray-500">{item.location || 'Location not provided'}</p>
+                  </td>
+                  <td className="px-5 py-4">{item.service}</td>
+                  <td className="px-5 py-4">
+                    {item.scheduleDate}
+                    {item.scheduleDetail && <p className="text-xs text-gray-500">{item.scheduleDetail}</p>}
+                  </td>
+                  <td className="px-5 py-4">
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold capitalize text-amber-700">
+                      {item.status}
+                    </span>
+                    {item.progressDetail && (
+                      <p className="mt-1 text-xs text-gray-500">{item.progressDetail}</p>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
         </table>
       </div>
     </AgentWorkspace>
@@ -2657,50 +2853,29 @@ export function BookingsPage() {
 
 export function CompletedRequestsPage() {
   const [query, setQuery] = useState('')
-  const [currentUser, setCurrentUser] = useState(() => getCurrentUser())
-  const [requests, setRequests] = useState(() => getAgentRequests(currentUser?.id))
+  const { records, loading, error } = useAgentTrackingRecords()
 
-  useEffect(() => {
-    function loadRequests(user) {
-      const active = user || getCurrentUser()
-      if (active) setCurrentUser(active)
-      const agentId = active?.id ? String(active.id) : ''
-      const mobile = active?.mobile || ''
-      const name = active?.fullName || active?.name || ''
-      agentApi
-        .getRequests(agentId, mobile, name)
-        .then((res) => {
-          if (res && res.success && Array.isArray(res.data)) {
-            setRequests(res.data)
-          } else if (Array.isArray(res)) {
-            setRequests(res)
-          }
-        })
-        .catch(() => setRequests(getAgentRequests(agentId)))
-    }
-    loadRequests()
-    initAuthSession().then((u) => { if (u) loadRequests(u) })
-    const handler = (e) => loadRequests(e.detail)
-    window.addEventListener(AUTH_CHANGE_EVENT, handler)
-    window.addEventListener('raithanna-agent-requests-updated', () => loadRequests())
-    return () => {
-      window.removeEventListener(AUTH_CHANGE_EVENT, handler)
-      window.removeEventListener('raithanna-agent-requests-updated', () => loadRequests())
-    }
-  }, [])
-
-  const completedRequests = requests.filter((item) => item.status === 'Completed')
+  const completedRequests = records.filter(
+    (item) => String(item.status || '').trim().toLowerCase() === 'completed',
+  )
   const filtered = completedRequests.filter((item) =>
-    `${item.id} ${item.farmer || item.farmerName} ${item.location}`.toLowerCase().includes(query.toLowerCase()),
+    `${item.id} ${item.category} ${item.farmer} ${item.location} ${item.service}`.toLowerCase().includes(query.toLowerCase()),
   )
 
   return (
     <AgentWorkspace title="Completed Requests" subtitle="Archived services completed through the Raithanna agent workflow." search={query} onSearch={setQuery}>
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-        {filtered.length ? (
+      {error && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {error}
+        </div>
+      )}
+      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+        {loading && filtered.length === 0 ? (
+          <div className="p-10 text-center text-sm text-gray-500">Loading completed requests...</div>
+        ) : filtered.length ? (
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-gray-50 text-xs uppercase text-gray-500"><tr><th className="px-5 py-3">Request</th><th className="px-5 py-3">Farmer</th><th className="px-5 py-3">Requirements</th><th className="px-5 py-3">Location</th><th className="px-5 py-3">Status</th></tr></thead>
-            <tbody>{filtered.map((item) => <tr className="border-t border-gray-100" key={item.id}><td className="px-5 py-4 font-bold">{item.id}</td><td className="px-5 py-4">{item.farmer || item.farmerName || 'Farmer'}</td><td className="px-5 py-4">{(item.requirements || []).join(', ')}</td><td className="px-5 py-4">{item.location}</td><td className="px-5 py-4"><span className="rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-700">Completed</span></td></tr>)}</tbody>
+            <tbody>{filtered.map((item) => <tr className="border-t border-gray-100" key={`${item.category}-${item.id}`}><td className="px-5 py-4 font-bold">{item.id}<p className="mt-0.5 text-xs font-medium text-gray-500">{item.category}</p></td><td className="px-5 py-4">{item.farmer}</td><td className="px-5 py-4">{item.service}</td><td className="px-5 py-4">{item.location || 'Location not provided'}</td><td className="px-5 py-4"><span className="rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-700">Completed</span></td></tr>)}</tbody>
           </table>
         ) : <div className="p-10 text-center text-sm text-gray-500">No completed requests yet.</div>}
       </div>

@@ -1,5 +1,13 @@
-import { adminApi } from '../../services/api.js';
-import { memoryStore } from '../../services/dataStore.js';
+import {
+  adminApi,
+  agentApi,
+  businessListingApi,
+  buyerOrderApi,
+  cropDiseaseApi,
+  farmVisitApi,
+  soilTestingApi,
+  vendorServiceApi,
+} from '../../services/api.js';
 import { getCurrentUser } from '../../services/authSession.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Bell, BookOpen, Bug, ChartNoAxesCombined, ChevronLeft, Clock, Droplets, Eye, EyeOff, Fence, LayoutDashboard, Leaf, LockKeyhole, LogOut, Mail, Megaphone, Menu, MessageSquare, Search, Settings, ShieldCheck, ShoppingBasket, Sprout, Store, Tractor, TrendingUp, UserRoundCheck, UserRoundCog, Users, Warehouse } from 'lucide-react';
@@ -7,11 +15,27 @@ import {
   getAgentApplicationsFromStorage,
   updateAgentApplicationStatusInStorage,
 } from "./applicationStore.js";
-import { BUSINESS_LISTING_UPDATED_EVENT, getBusinessListings } from "../../services/businessListings.js";
+import { BUSINESS_LISTING_UPDATED_EVENT, getBusinessListings, syncBusinessListingsFromBackend } from "../../services/businessListings.js";
 import { landService } from "../../services/tenancyService.js";
 import adminLogo from "../images/Logo.png";
 
-const ADMIN_SIDEBAR_SCROLL_KEY = "raithanna-admin-sidebar-scroll";
+function normalizeAdminSettingsMap(payload) {
+  if (!payload) return {};
+  if (Array.isArray(payload)) {
+    return payload.reduce((acc, item) => {
+      const key = item?.settingKey ?? item?.key;
+      if (!key) return acc;
+      const raw = item?.settingValue ?? item?.value;
+      try {
+        acc[key] = typeof raw === "string" ? JSON.parse(raw) : raw;
+      } catch {
+        acc[key] = raw;
+      }
+      return acc;
+    }, {});
+  }
+  return typeof payload === "object" ? payload : {};
+}
 
 const AdminActionDialog = (() => {
 function AdminActionDialog({
@@ -119,6 +143,9 @@ function AdminDetailsDialog({
   subtitle,
   status,
   sections,
+  collections = [],
+  loading = false,
+  error = "",
   actions = [],
   onClose,
 }) {
@@ -184,6 +211,52 @@ function AdminDetailsDialog({
                 </div>
               ))}
             </dl>
+          </section>
+        ))}
+
+        {error && (
+          <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {loading && (
+          <div className="mt-6 rounded-xl border border-gray-100 bg-gray-50 px-4 py-4 text-sm text-gray-500">
+            Loading vendor records from database...
+          </div>
+        )}
+
+        {!loading && collections.map((collection) => (
+          <section key={collection.title} className="mt-6">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+              {collection.title}
+            </h3>
+            {collection.items.length === 0 ? (
+              <p className="mt-3 rounded-xl border border-dashed border-gray-200 px-4 py-3 text-sm text-gray-500">
+                {collection.emptyMessage || "No records found."}
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                {collection.items.map((item, idx) => (
+                  <div key={`${collection.title}-${item.id || idx}`} className="rounded-xl border border-gray-100 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold text-gray-900 text-sm">{item.title}</p>
+                      {item.badge && (
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${getStatusStyle(item.badge)}`}>
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    {item.meta && (
+                      <p className="mt-1 text-xs text-gray-500">{item.meta}</p>
+                    )}
+                    {item.detail && (
+                      <p className="mt-1.5 text-xs text-gray-700">{item.detail}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         ))}
 
@@ -385,15 +458,6 @@ function AdminSidebar({ activePage, onClose }) {
     activePage?.replace(/\/+$/, "") || "/admin/dashboard";
   const navigationRef = useRef(null);
 
-  useEffect(() => {
-    const navigation = navigationRef.current;
-    const savedScrollTop = sessionStorage.getItem(ADMIN_SIDEBAR_SCROLL_KEY);
-    if (!navigation || navigation.clientHeight === 0 || savedScrollTop === null) return;
-
-    navigation.scrollTop = Number(savedScrollTop);
-    sessionStorage.removeItem(ADMIN_SIDEBAR_SCROLL_KEY);
-  }, []);
-
   return (
     <aside className="flex h-full min-h-0 w-72 shrink-0 flex-col overflow-hidden bg-[#103d2d] text-white">
 
@@ -443,10 +507,6 @@ function AdminSidebar({ activePage, onClose }) {
                     key={item.path}
                     href={item.path}
                     onClick={() => {
-                      sessionStorage.setItem(
-                        ADMIN_SIDEBAR_SCROLL_KEY,
-                        String(navigationRef.current?.scrollTop ?? 0),
-                      );
                       onClose?.();
                     }}
                     aria-current={active ? "page" : undefined}
@@ -640,15 +700,18 @@ function StatCard({
 const UserGrowthChart = (() => {
 const MONTHS = ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
 
-function UserGrowthChart() {
+function UserGrowthChart({ monthlyGrowth = [] }) {
   const [period, setPeriod] = useState(8);
-  const offset = MONTHS.length - period;
-  const months = MONTHS.slice(offset);
-  const farmers = Array(period).fill(0);
-  const providers = Array(period).fill(0);
+  const hasRemote = Array.isArray(monthlyGrowth) && monthlyGrowth.length > 0;
+  const visible = hasRemote ? monthlyGrowth.slice(-period) : [];
+  const months = hasRemote ? visible.map((item) => item.month || "") : MONTHS.slice(MONTHS.length - period);
+  const farmers = hasRemote ? visible.map((item) => Number(item.farmers || 0)) : Array(period).fill(0);
+  const providers = hasRemote ? visible.map((item) => Number(item.providers || 0)) : Array(period).fill(0);
 
-  const getX = (index) => 40 + index * (320 / (period - 1));
-  const getY = (value) => 200 - value * 1.55;
+  const denominator = Math.max(months.length - 1, 1);
+  const maxVal = Math.max(...farmers, ...providers, 4);
+  const getX = (index) => 40 + index * (320 / denominator);
+  const getY = (value) => 200 - (Number(value || 0) / maxVal) * 145;
   const makePoints = (data) =>
     data.map((value, index) => {
       const x = getX(index);
@@ -731,7 +794,9 @@ function UserGrowthChart() {
               cy={getY(v)}
               r="4"
               fill="#166534"
-            />
+            >
+              <title>{`${months[i] || ""} Farmers: ${v}`}</title>
+            </circle>
           ))}
 
           {providers.map((v, i) => (
@@ -741,14 +806,19 @@ function UserGrowthChart() {
               cy={getY(v)}
               r="4"
               fill="#84cc16"
-            />
+            >
+              <title>{`${months[i] || ""} Providers: ${v}`}</title>
+            </circle>
           ))}
         </svg>
       </div>
 
-      <div className="grid grid-cols-8 text-xs text-gray-400 mt-1">
-        {months.map((m) => (
-          <span key={m} className="text-center">{m}</span>
+      <div
+        className="grid text-xs text-gray-400 mt-1"
+        style={{ gridTemplateColumns: `repeat(${months.length}, minmax(0, 1fr))` }}
+      >
+        {months.map((m, idx) => (
+          <span key={`${m}-${idx}`} className="text-center">{m}</span>
         ))}
       </div>
     </div>
@@ -759,14 +829,31 @@ function UserGrowthChart() {
 })();
 
 const UserDistribution = (() => {
-const data = [
-  { name: "Farmers", count: "0", color: "bg-green-700", icon: Sprout },
-  { name: "Service Providers", count: "0", color: "bg-lime-500", icon: Tractor },
-  { name: "Storage Providers", count: "0", color: "bg-blue-500", icon: Warehouse },
-  { name: "Others", count: "0", color: "bg-orange-400", icon: Users },
-];
+function UserDistribution({ distribution = null, totalUsers = 0 }) {
+  const data = [
+    { name: "Farmers", value: Number(distribution?.farmers ?? 0), hex: "#15803d", color: "bg-green-700", icon: Sprout },
+    { name: "Service Providers", value: Number(distribution?.serviceProviders ?? 0), hex: "#84cc16", color: "bg-lime-500", icon: Tractor },
+    { name: "Storage Providers", value: Number(distribution?.storageProviders ?? 0), hex: "#3b82f6", color: "bg-blue-500", icon: Warehouse },
+    { name: "Others", value: Number(distribution?.others ?? 0), hex: "#fb923c", color: "bg-orange-400", icon: Users },
+  ];
 
-function UserDistribution() {
+  const sumValues = data.reduce((acc, item) => acc + item.value, 0);
+  const total = Number(distribution?.total ?? (sumValues > 0 ? sumValues : totalUsers));
+
+  let conicBackground = "conic-gradient(#e5e7eb 0% 100%)";
+  if (sumValues > 0) {
+    let cursor = 0;
+    const segments = data
+      .filter((item) => item.value > 0)
+      .map((item) => {
+        const start = cursor;
+        const pct = (item.value / sumValues) * 100;
+        cursor += pct;
+        return `${item.hex} ${start.toFixed(2)}% ${cursor.toFixed(2)}%`;
+      });
+    conicBackground = `conic-gradient(${segments.join(", ")})`;
+  }
+
   return (
     <div className="bg-white border border-gray-100 rounded-2xl p-5 sm:p-6">
       <div className="mb-6">
@@ -781,12 +868,12 @@ function UserDistribution() {
       <div className="flex items-center justify-center mb-8">
         <div className="w-44 h-44 rounded-full relative flex items-center justify-center"
           style={{
-            background: "conic-gradient(#e5e7eb 0% 100%)"
+            background: conicBackground
           }}
         >
           <div className="w-28 h-28 bg-white rounded-full flex flex-col items-center justify-center">
             <Users size={24} className="text-green-700 mb-1" />
-            <span className="text-xl font-bold text-gray-900">0</span>
+            <span className="text-xl font-bold text-gray-900">{total}</span>
             <span className="text-xs text-gray-500">Users</span>
           </div>
         </div>
@@ -807,7 +894,7 @@ function UserDistribution() {
               </div>
 
               <span className="text-sm font-semibold text-gray-800">
-                {item.count}
+                {item.value}
               </span>
             </div>
           );
@@ -821,9 +908,28 @@ function UserDistribution() {
 })();
 
 const RecentActivities = (() => {
-const activities = [];
+const activityStyleMap = {
+  user: { icon: Users, color: "bg-green-50 text-green-700" },
+  listing: { icon: Sprout, color: "bg-lime-50 text-lime-700" },
+  land: { icon: Fence, color: "bg-emerald-50 text-emerald-700" },
+  vendor: { icon: Tractor, color: "bg-blue-50 text-blue-700" },
+  agent: { icon: UserRoundCheck, color: "bg-cyan-50 text-cyan-700" },
+  disease: { icon: Bug, color: "bg-orange-50 text-orange-700" },
+  expert: { icon: ShieldCheck, color: "bg-indigo-50 text-indigo-700" },
+  soil: { icon: Droplets, color: "bg-purple-50 text-purple-700" },
+  order: { icon: ShoppingBasket, color: "bg-amber-50 text-amber-700" },
+  visit: { icon: Clock, color: "bg-sky-50 text-sky-700" },
+  update: { icon: Megaphone, color: "bg-rose-50 text-rose-700" },
+};
 
-function RecentActivities() {
+function formatActivityTime(timestamp) {
+  if (!timestamp) return "Recently";
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) return String(timestamp);
+  return parsed.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+}
+
+function RecentActivities({ activities = [] }) {
   return (
     <div className="bg-white border border-gray-100 rounded-2xl p-5 sm:p-6">
       <div className="flex items-center justify-between mb-6">
@@ -846,11 +952,16 @@ function RecentActivities() {
           <p className="text-sm text-gray-500">No recent activities.</p>
         )}
         {activities.map((item, index) => {
-          const Icon = item.icon;
+          const style = activityStyleMap[item.type] || activityStyleMap.user;
+          const Icon = style.icon;
 
           return (
-            <div key={index} className="flex gap-4 items-start">
-              <div className={`p-3 rounded-xl ${item.color}`}>
+            <a
+              key={`${item.title}-${index}`}
+              href={item.href || "/admin/users"}
+              className="flex gap-4 items-start hover:bg-gray-50 p-1.5 -mx-1.5 rounded-xl transition"
+            >
+              <div className={`p-3 rounded-xl ${style.color}`}>
                 <Icon size={19} />
               </div>
 
@@ -858,15 +969,15 @@ function RecentActivities() {
                 <p className="text-sm font-semibold text-gray-800">
                   {item.title}
                 </p>
-                <p className="text-sm text-gray-500 mt-1">
+                <p className="text-sm text-gray-500 mt-1 truncate">
                   {item.detail}
                 </p>
               </div>
 
               <span className="text-xs text-gray-400 whitespace-nowrap">
-                {item.time}
+                {formatActivityTime(item.timestamp)}
               </span>
-            </div>
+            </a>
           );
         })}
       </div>
@@ -878,9 +989,17 @@ function RecentActivities() {
 })();
 
 const PendingApprovals = (() => {
-const approvals = [];
+const approvalStyleMap = {
+  vendor: { icon: Store, color: "bg-blue-50 text-blue-700" },
+  agent: { icon: UserRoundCheck, color: "bg-cyan-50 text-cyan-700" },
+  disease: { icon: Bug, color: "bg-orange-50 text-orange-700" },
+  soil: { icon: Droplets, color: "bg-purple-50 text-purple-700" },
+  request: { icon: MessageSquare, color: "bg-green-50 text-green-700" },
+  order: { icon: ShoppingBasket, color: "bg-amber-50 text-amber-700" },
+  lease: { icon: Fence, color: "bg-emerald-50 text-emerald-700" },
+};
 
-function PendingApprovals() {
+function PendingApprovals({ approvals = [] }) {
   return (
     <div className="bg-white border border-gray-100 rounded-2xl p-5 sm:p-6">
       <div className="flex items-center justify-between mb-6">
@@ -903,14 +1022,16 @@ function PendingApprovals() {
           <p className="text-sm text-gray-500">No pending approvals.</p>
         )}
         {approvals.map((item) => {
-          const Icon = item.icon;
+          const style = approvalStyleMap[item.type] || approvalStyleMap.request;
+          const Icon = style.icon;
 
           return (
-            <div
+            <a
               key={item.title}
+              href={item.href || "/admin/enquiries"}
               className="flex items-center gap-3 p-3 border border-gray-100 rounded-xl hover:bg-gray-50 transition"
             >
-              <div className={`p-3 rounded-xl ${item.color}`}>
+              <div className={`p-3 rounded-xl ${style.color}`}>
                 <Icon size={19} />
               </div>
 
@@ -929,7 +1050,7 @@ function PendingApprovals() {
                   {item.count}
                 </span>
               </div>
-            </div>
+            </a>
           );
         })}
       </div>
@@ -942,6 +1063,34 @@ function PendingApprovals() {
 
 const DashboardOverview = (() => {
 function DashboardOverview() {
+  const [stats, setStats] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    adminApi.getDashboardStats()
+      .then((res) => {
+        if (!res?.success || !res?.data) {
+          throw new Error(res?.message || "Unable to load admin dashboard metrics.");
+        }
+        if (active) {
+          setStats(res.data);
+          setLoadError("");
+        }
+      })
+      .catch((error) => {
+        console.error("Could not load admin dashboard metrics.", error);
+        if (active) {
+          setLoadError(error?.message || "Unable to load dashboard data from the database.");
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
   return (
     <div className="space-y-8">
       {/* Page heading */}
@@ -958,71 +1107,77 @@ function DashboardOverview() {
 
         <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-600">
           <Clock size={17} className="text-green-700" />
-          Last 30 Days
+          {isLoading ? "Syncing..." : "Live Database"}
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
 
       {/* Statistics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           title="Total Farmers"
-          value="0"
+          value={isLoading ? "..." : String(stats?.totalFarmers ?? 0)}
           icon={Users}
           color="green"
         />
 
         <StatCard
           title="Service Providers"
-          value="0"
+          value={isLoading ? "..." : String(stats?.serviceProviders ?? 0)}
           icon={Tractor}
           color="blue"
         />
 
         <StatCard
           title="Field Agents"
-          value="0"
+          value={isLoading ? "..." : String(stats?.totalAgents ?? 0)}
           icon={UserRoundCheck}
           color="cyan"
         />
 
         <StatCard
           title="Crop Listings"
-          value="0"
+          value={isLoading ? "..." : String(stats?.totalCropListings ?? 0)}
           icon={Sprout}
           color="orange"
         />
 
         <StatCard
           title="Pending Requests"
-          value="0"
+          value={isLoading ? "..." : String(stats?.pendingRequests ?? 0)}
           icon={Clock}
           color="purple"
         />
 
         <StatCard
           title="Storage Providers"
-          value="0"
+          value={isLoading ? "..." : String(stats?.storageProviders ?? 0)}
           icon={Warehouse}
           color="emerald"
         />
 
         <StatCard
           title="Active Deals"
-          value="0"
+          value={isLoading ? "..." : String(stats?.activeDeals ?? 0)}
           icon={TrendingUp}
           color="lime"
         />
 
         <StatCard
           title="Total Enquiries"
-          value="0"
+          value={isLoading ? "..." : String(stats?.totalEnquiries ?? 0)}
           icon={MessageSquare}
           color="cyan"
         />
 
         <StatCard
           title="Verified Users"
-          value="0"
+          value={isLoading ? "..." : String(stats?.verifiedUsers ?? 0)}
           icon={ShieldCheck}
           color="rose"
         />
@@ -1030,14 +1185,14 @@ function DashboardOverview() {
 
       {/* Charts */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <UserGrowthChart />
-        <UserDistribution />
+        <UserGrowthChart monthlyGrowth={stats?.monthlyGrowth || []} />
+        <UserDistribution distribution={stats?.userDistribution} totalUsers={stats?.totalUsers ?? 0} />
       </div>
 
       {/* Activity and approvals */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <RecentActivities />
-        <PendingApprovals />
+        <RecentActivities activities={stats?.recentActivities || []} />
+        <PendingApprovals approvals={stats?.pendingApprovals || []} />
       </div>
 
     </div>
@@ -1053,12 +1208,6 @@ function AdminLogin() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-
-  const fillDemoCredentials = () => {
-    setEmail("admin@gmail.com");
-    setPassword("admin123");
-    setError("");
-  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -1099,8 +1248,12 @@ function AdminLogin() {
 
         <div className="relative z-10 flex flex-col justify-between p-14 w-full">
           <div className="flex items-center gap-3">
-            <div className="bg-lime-400 p-3 rounded-2xl">
-              <Leaf className="text-green-950" size={30} />
+            <div className="flex shrink-0 items-center justify-center rounded-2xl bg-white px-3 py-2 shadow-sm">
+              <img
+                src={adminLogo}
+                alt="Raithanna"
+                className="h-12 w-16 object-contain"
+              />
             </div>
 
             <div>
@@ -1169,20 +1322,6 @@ function AdminLogin() {
             </div>
 
             <form onSubmit={handleLogin} className="space-y-5">
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-                <p className="min-w-0 leading-6">
-                  <span className="block font-semibold">Demo Super Admin:</span>
-                  admin@gmail.com <span aria-hidden="true">•</span> admin123
-                </p>
-                <button
-                  type="button"
-                  onClick={fillDemoCredentials}
-                  className="shrink-0 rounded-lg bg-green-600 px-4 py-2 font-semibold text-white transition hover:bg-green-700"
-                >
-                  Auto Fill
-                </button>
-              </div>
-
               <div>
                 <label htmlFor="admin-email" className="text-sm font-semibold text-gray-700">
                   Email Address
@@ -1293,15 +1432,6 @@ const listingSources = [
   { type: "storageFacilities", category: "Storage facilities" },
 ];
 
-const demoListings = [];
-
-const statusColors = {
-  Active: "bg-green-100 text-green-700",
-  Pending: "bg-orange-100 text-orange-700",
-  Sold: "bg-gray-100 text-gray-700",
-  Blocked: "bg-red-100 text-red-700",
-};
-
 function formatListingDate(value) {
   if (!value) return "Date not provided";
   const date = new Date(value);
@@ -1367,12 +1497,21 @@ function normalizeListing(source, listing) {
   };
 }
 
+const statusColors = {
+  Active: "bg-green-100 text-green-700",
+  Pending: "bg-orange-100 text-orange-700",
+  Sold: "bg-gray-100 text-gray-700",
+  Blocked: "bg-red-100 text-red-700",
+};
+
 async function readBusinessCenterListings() {
-  const listings = listingSources
-    .filter((source) => source.type !== "lands")
-    .flatMap((source) =>
-      getBusinessListings(source.type).map((listing) => normalizeListing(source, listing))
-    );
+  const nonLandSources = listingSources.filter((source) => source.type !== "lands");
+  await Promise.all(
+    nonLandSources.map((source) => syncBusinessListingsFromBackend(source.type).catch(() => [])),
+  );
+  const listings = nonLandSources.flatMap((source) =>
+    getBusinessListings(source.type).map((listing) => normalizeListing(source, listing)),
+  );
   const landListings = await landService.getAllLands();
   return [
     ...listings,
@@ -1382,7 +1521,6 @@ async function readBusinessCenterListings() {
 
 function FarmerVendorManagement() {
   const [listings, setListings] = useState([]);
-  const [usingDemoData, setUsingDemoData] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
@@ -1394,31 +1532,21 @@ function FarmerVendorManagement() {
     async function refreshListings() {
       try {
         const businessListings = await readBusinessCenterListings();
-        setListings(businessListings.length ? businessListings : demoListings);
-        setUsingDemoData(businessListings.length === 0);
+        setListings(businessListings);
         setLoadError("");
       } catch (error) {
         console.error("Unable to load Farmer Business Center listings.", error);
         setListings([]);
-        setUsingDemoData(false);
         setLoadError("Business Center listings could not be loaded. Please refresh and try again.");
       } finally {
         setLoading(false);
       }
     }
 
-    function handleStorageChange(event) {
-      if (event.key === null || event.key?.startsWith("raithanna-business-") || event.key === "raithanna-land-listings") {
-        refreshListings();
-      }
-    }
-
     refreshListings();
-    window.addEventListener("storage", handleStorageChange);
     window.addEventListener("raithanna-store-updated", refreshListings);
     window.addEventListener(BUSINESS_LISTING_UPDATED_EVENT, refreshListings);
     return () => {
-      window.removeEventListener("storage", handleStorageChange);
       window.removeEventListener("raithanna-store-updated", refreshListings);
       window.removeEventListener(BUSINESS_LISTING_UPDATED_EVENT, refreshListings);
     };
@@ -1442,11 +1570,6 @@ function FarmerVendorManagement() {
         <p className="mt-1 text-sm text-gray-500">Review items and services listed by farmers, separately from registered service providers.</p>
       </header>
 
-      {usingDemoData && (
-        <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-          Showing sample listings. Farmer Business Center listings will appear here when available.
-        </p>
-      )}
       {loadError && <p role="alert" className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</p>}
       {loading && <p className="text-sm text-gray-500">Loading Farmer Business Center listings...</p>}
 
@@ -1463,7 +1586,7 @@ function FarmerVendorManagement() {
               <span className={`rounded-xl px-3 py-2 text-sm font-bold ${color}`}>●</span>
             </div>
             <p className="mt-4 text-3xl font-bold text-gray-900">{value}</p>
-            <p className="mt-2 text-xs text-gray-400">{usingDemoData ? "Sample data" : "Business Center"}</p>
+            <p className="mt-2 text-xs text-gray-400">Business Center</p>
           </div>
         ))}
       </div>
@@ -1569,23 +1692,6 @@ function FarmerVendorManagement() {
 const UserManagement = (() => {
 const initialUsers = [];
 
-const USER_STATUSES_KEY = "raithanna-admin-user-statuses";
-
-function getUserStatusOverrides() {
-  const savedStatuses = memoryStore.getItem(USER_STATUSES_KEY);
-  if (!savedStatuses) return {};
-  try {
-    const parsedStatuses = JSON.parse(savedStatuses);
-    if (!parsedStatuses || typeof parsedStatuses !== "object" || Array.isArray(parsedStatuses)) {
-      throw new Error("Saved user statuses must be an object.");
-    }
-    return parsedStatuses;
-  } catch (error) {
-    console.error("Could not load saved user statuses.", error);
-    return {};
-  }
-}
-
 function getRegisteredUser() {
   try {
     const user = getCurrentUser();
@@ -1670,22 +1776,12 @@ function getInitialUsers() {
     ? initialUsers
     : [...initialUsers, registeredUser];
   const agentApplications = getAgentApplicationUsers();
-  const usersWithApplications = [
+  return [
     ...users,
     ...agentApplications.filter((application) =>
       !users.some((user) => user.phone === application.phone),
     ),
   ];
-  const statusOverrides = getUserStatusOverrides();
-  return usersWithApplications.map((user) => {
-    if (user.applicationId) return user;
-    const override = statusOverrides[user.id];
-    return {
-      ...user,
-      status: typeof override === "string" ? override : override?.status || user.status,
-      rejectionReason: typeof override === "object" ? override?.rejectionReason || "" : "",
-    };
-  });
 }
 
 function mapBackendUser(user) {
@@ -1829,15 +1925,17 @@ function UserManagementContent({ initialRole }) {
     return matchesSearch && matchesRole && matchesStatus;
   });
 
-  const changeStatus = (user, status, rejectionReason = "") => {
+  const changeStatus = async (user, status, rejectionReason = "") => {
     try {
       let updatedApplication = null;
       if (user.applicationId) {
-        updatedApplication = updateAgentApplicationStatusInStorage(
+        updatedApplication = await updateAgentApplicationStatusInStorage(
           user.applicationId,
           status,
           rejectionReason,
         );
+      } else if (typeof user.id === "number") {
+        await adminApi.updateUserStatus(user.id, status);
       }
 
       const nextUsers = users.map((currentUser) =>
@@ -1854,30 +1952,6 @@ function UserManagementContent({ initialRole }) {
             }
           : currentUser,
       );
-      if (!user.applicationId) {
-        const nextOverrides = Object.fromEntries(
-          nextUsers
-            .filter((currentUser) => !currentUser.applicationId)
-            .map((currentUser) => [
-          currentUser.id,
-          {
-            status: currentUser.status,
-            rejectionReason: currentUser.rejectionReason || "",
-          },
-            ]),
-        );
-        memoryStore.setItem(USER_STATUSES_KEY, JSON.stringify(nextOverrides));
-        if (typeof user.id === "number") {
-          adminApi.updateUserStatus(user.id, status).catch((error) => {
-            console.error("Could not save the user status.", error);
-            setStatusError(
-              error.response?.data?.message ||
-              error.message ||
-              "The user status could not be saved.",
-            );
-          });
-        }
-      }
 
       setUsers(nextUsers);
       setSelectedUser((selected) => selected?.id === user.id
@@ -1887,13 +1961,17 @@ function UserManagementContent({ initialRole }) {
       return true;
     } catch (error) {
       console.error("Could not save the agent or user status.", error);
-      setStatusError(error.message || "The status could not be saved. Check browser storage and try again.");
+      setStatusError(
+        error.response?.data?.message ||
+        error.message ||
+        "The status could not be saved to the database. Please try again.",
+      );
       return false;
     }
   };
 
-  const saveAgentStatus = (user, status, rejectionReason = "") => {
-    if (!changeStatus(user, status, rejectionReason)) return false;
+  const saveAgentStatus = async (user, status, rejectionReason = "") => {
+    if (!(await changeStatus(user, status, rejectionReason))) return false;
     const action = {
       Active: user.status === "Blocked" ? "unblocked and active" : "approved",
       Blocked: "blocked",
@@ -2375,24 +2453,15 @@ const pageData = {
     subtitle: "Manage agricultural equipment and rental requests.",
     search: "Search machinery...",
     columns: ["Equipment", "Owner", "Location", "Rent / Day", "Status"],
-    rows: [
-      ["Tractor", "Mahesh", "Guntur", "₹2,000", "Available"],
-      ["Harvester", "Ramesh", "Ongole", "₹5,000", "Booked"],
-      ["Rotavator", "Kiran", "Vijayawada", "₹1,500", "Available"],
-      ["Cultivator", "Suresh", "Vinukonda", "₹1,000", "Pending"],
-    ],
-    filters: ["All", "Available", "Booked", "Pending"],
+    rows: [],
+    filters: ["All", "Available", "Booked", "Pending", "Active", "Blocked"],
   },
   "/admin/storage": {
     title: "Storage Management",
     subtitle: "Manage warehouses and agricultural storage facilities.",
     search: "Search storage facilities...",
     columns: ["Facility", "Owner", "Location", "Capacity", "Status"],
-    rows: [
-      ["Green Warehouse", "Ravi", "Guntur", "500 Tons", "Active"],
-      ["Farm Storage", "Mahesh", "Ongole", "200 Tons", "Pending"],
-      ["Agri Store", "Kiran", "Vijayawada", "350 Tons", "Active"],
-    ],
+    rows: [],
     filters: ["All", "Active", "Pending", "Blocked"],
   },
   "/admin/crops": {
@@ -2400,24 +2469,15 @@ const pageData = {
     subtitle: "Review and manage farmer crop listings.",
     search: "Search crop listings...",
     columns: ["Crop", "Farmer", "Quantity", "Price / Unit", "Status"],
-    rows: [
-      ["Paddy", "Ravi Kumar", "100 Quintals", "₹2,300", "Active"],
-      ["Chilli", "Lakshmi", "25 Quintals", "₹12,000", "Pending"],
-      ["Cotton", "Suresh", "50 Quintals", "₹7,000", "Active"],
-      ["Maize", "Anitha", "40 Quintals", "₹2,100", "Sold"],
-    ],
-    filters: ["All", "Active", "Pending", "Sold"],
+    rows: [],
+    filters: ["All", "Active", "Available", "Pending", "Sold"],
   },
   "/admin/disease": {
     title: "Crop Disease",
     subtitle: "Review crop disease reports submitted by farmers.",
     search: "Search disease reports...",
     columns: ["Farmer", "Crop", "Disease", "Reported Date", "Status"],
-    rows: [
-      ["Ravi Kumar", "Paddy", "Leaf Blast", "15 Nov 2026", "Pending"],
-      ["Lakshmi", "Chilli", "Leaf Curl", "16 Nov 2026", "Reviewed"],
-      ["Suresh", "Cotton", "Wilt Disease", "17 Nov 2026", "Pending"],
-    ],
+    rows: [],
     filters: ["All", "Pending", "Reviewed", "Resolved"],
   },
   "/admin/help-complaints": {
@@ -2434,7 +2494,7 @@ const pageData = {
     search: "Search enquiries...",
     columns: ["Farmer", "Request Type", "Description", "Date", "Status"],
     rows: [],
-    filters: ["All", "Pending", "In Progress", "Resolved"],
+    filters: ["All", "Pending", "In Progress", "Resolved", "Approved", "Completed", "Confirmed"],
   },
   "/admin/announcements": {
     title: "Announcements",
@@ -2445,6 +2505,22 @@ const pageData = {
     filters: ["All", "Published", "Draft"],
   },
 };
+
+function formatAdminRecordDate(value) {
+  if (!value) return "N/A";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  return parsed.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function normalizeDisplayStatus(raw, fallback = "Pending") {
+  const s = String(raw || "").trim();
+  if (!s) return fallback;
+  const lower = s.toLowerCase();
+  if (lower === "in progress" || lower === "in_progress") return "In Progress";
+  if (lower === "in review" || lower === "in_review") return "In Review";
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 const statusColors = {
   Active: "bg-green-100 text-green-700",
@@ -2469,62 +2545,15 @@ function getRecordStorageKey(path) {
   return `raithanna-admin-records:${path}`;
 }
 
-function getStoredRows(path, defaultRows) {
-  const savedRows = memoryStore.getItem(getRecordStorageKey(path));
-  if (!savedRows) return defaultRows;
-
-  try {
-    const parsedRows = JSON.parse(savedRows);
-    if (!Array.isArray(parsedRows)) throw new Error("Saved admin records must be an array.");
-    return parsedRows;
-  } catch (error) {
-    console.error(`Could not load saved admin records for ${path}.`, error);
-    return defaultRows;
+function getSupplementalDetails(path, row) {
+  if (!Array.isArray(row) || row.length === 0) return [];
+  if (path === "/admin/disease") {
+    return [["Review status", row[row.length - 1]]];
   }
+  return [];
 }
 
-function getSupplementalDetails(path, row, index) {
-  const recordNumber = String(index + 1).padStart(3, "0");
-
-  const detailsByPage = {
-    "/admin/machinery": [
-      ["Equipment ID", `EQP-${recordNumber}`],
-      ["Make and model", ["Mahindra 575 DI Tractor", "John Deere 5310 Harvester", "Fieldking Rotavator", "Shaktiman Cultivator"][index % 4]],
-      ["Year and condition", ["2022 · Good", "2021 · Excellent", "2023 · Very good", "2020 · Good"][index % 4]],
-      ["Capacity", ["45 HP", "2 acres/hour", "6 feet working width", "9-tine implement"][index % 4]],
-      ["Owner contact", ["9876543215", "9876543216", "9876543217", "9876543218"][index % 4]],
-      ["Rental terms", "Operator available · Minimum 4 hours"],
-    ],
-    "/admin/storage": [
-      ["Facility ID", `STO-${recordNumber}`],
-      ["Storage type", ["Dry grain warehouse", "Multi-purpose farm storage", "Climate-controlled warehouse"][index % 3]],
-      ["Handling facilities", ["Loading dock, weighing scale", "Pallets, security cameras", "Cold room, loading dock"][index % 3]],
-      ["Operating hours", "Monday–Saturday, 8:00 AM–6:00 PM"],
-      ["Contact", ["9876543220", "9876543221", "9876543222"][index % 3]],
-      ["Inspection", row[row.length - 1] === "Pending" ? "Site inspection scheduled" : "Last inspected 10 Nov 2026"],
-    ],
-    "/admin/crops": [
-      ["Listing ID", `CRP-${recordNumber}`],
-      ["Harvest / availability", ["Ready for dispatch", "Harvest expected in 2 weeks", "Ready for dispatch", "Harvest expected in 1 week"][index % 4]],
-      ["Crop grade", ["Grade A", "Grade A", "Grade B", "Grade A"][index % 4]],
-      ["Minimum order", ["5 quintals", "2 quintals", "5 quintals", "1 quintal"][index % 4]],
-      ["Pickup location", ["Guntur market yard", "Vinukonda collection point", "Narasaraopet market", "Ongole collection point"][index % 4]],
-      ["Seller contact", ["9876543210", "9876543211", "9876543212", "9876543213"][index % 4]],
-    ],
-    "/admin/disease": [
-      ["Report ID", `DIS-${recordNumber}`],
-      ["Severity", ["Moderate", "Low", "High"][index % 3]],
-      ["Symptoms observed", ["Leaf lesions and yellowing", "Curling leaves and stunted growth", "Wilting and root discoloration"][index % 3]],
-      ["Assigned specialist", ["Dr. S. Rao", "Dr. K. Devi", "Dr. M. Prasad"][index % 3]],
-      ["Recommended action", ["Field visit and fungicide guidance", "Monitor and submit updated photos", "Soil test and isolate affected plants"][index % 3]],
-      ["Review status", row[row.length - 1]],
-    ],
-  };
-
-  return detailsByPage[path] || [];
-}
-
-function Stat({ title, value, icon, color, description = "Platform demo data" }) {
+function Stat({ title, value, icon, color, description = "Live database records" }) {
   return (
     <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between">
@@ -2751,23 +2780,232 @@ function FarmersPage() {
 }
 
 function ManagementTable({ path, config }) {
-  const [rows, setRows] = useState(() => getStoredRows(path, config.rows));
+  const [rows, setRows] = useState([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [selected, setSelected] = useState(null);
   const [announcement, setAnnouncement] = useState("");
   const [audience, setAudience] = useState("All Users");
+  const [isLoading, setIsLoading] = useState(true);
   const [actionError, setActionError] = useState("");
 
-  const saveRows = (nextRows) => {
+  useEffect(() => {
+    let active = true;
+    const storageKey = getRecordStorageKey(path);
+
+    const applyStatusOverrides = (computedRows, settingsMap) => {
+      const overrides = settingsMap[`${storageKey}:overrides`];
+      if (!overrides || typeof overrides !== "object") return computedRows;
+      return computedRows.map((row, idx) => {
+        const key = `${row[0]}::${row[1]}::${idx}`;
+        return overrides[key] ? [...row.slice(0, -1), overrides[key]] : row;
+      });
+    };
+
+    const loadRecords = async () => {
+      const settingsRes = await adminApi.getSettings().catch(() => ({ data: [] }));
+      const settingsMap = normalizeAdminSettingsMap(settingsRes?.data);
+
+      if (path === "/admin/crops") {
+        const [cropsRes, projectsRes] = await Promise.all([
+          businessListingApi.getListings("crops").catch(() => ({ data: [] })),
+          businessListingApi.getListings("projects").catch(() => ({ data: [] })),
+        ]);
+        const items = [
+          ...(Array.isArray(cropsRes?.data) ? cropsRes.data : []),
+          ...(Array.isArray(projectsRes?.data) ? projectsRes.data : []),
+        ];
+        return applyStatusOverrides(
+          items.map((item) => [
+            item.title || "Crop Listing",
+            item.farmerName || item.ownerName || "Farmer",
+            item.quantity ? `${item.quantity} ${item.unit || ""}`.trim() : "N/A",
+            item.price ? `₹${Number(item.price).toLocaleString("en-IN")}${item.unit ? ` / ${item.unit}` : ""}` : "Market Rate",
+            normalizeDisplayStatus(item.status, "Active"),
+          ]),
+          settingsMap,
+        );
+      }
+
+      if (path === "/admin/disease") {
+        const [reqRes, repRes] = await Promise.all([
+          cropDiseaseApi.getRequests().catch(() => ({ data: [] })),
+          cropDiseaseApi.getReports().catch(() => ({ data: [] })),
+        ]);
+        const reqRows = (Array.isArray(reqRes?.data) ? reqRes.data : []).map((item) => [
+          item.farmerName || "Farmer",
+          item.crop || "Crop",
+          item.symptoms || item.issue || "Disease Report",
+          formatAdminRecordDate(item.reportedOn || item.createdAt),
+          normalizeDisplayStatus(item.status, "Pending"),
+        ]);
+        const repRows = (Array.isArray(repRes?.data) ? repRes.data : []).map((item) => [
+          item.farmerName || item.expertName || "Agricultural Expert",
+          item.crop || "Crop",
+          item.diseaseName || item.diagnosis || "Expert Diagnosis",
+          formatAdminRecordDate(item.createdAt),
+          normalizeDisplayStatus(item.status || "Reviewed", "Reviewed"),
+        ]);
+        return applyStatusOverrides([...reqRows, ...repRows], settingsMap);
+      }
+
+      if (path === "/admin/machinery") {
+        const [servicesRes, inventoryRes, requestsRes] = await Promise.all([
+          vendorServiceApi.getServices("MACHINERY").catch(() => ({ data: [] })),
+          businessListingApi.getListings("inventory").catch(() => ({ data: [] })),
+          vendorServiceApi.getMachineryRequests().catch(() => ({ data: [] })),
+        ]);
+        const serviceRows = (Array.isArray(servicesRes?.data) ? servicesRes.data : []).map((item) => [
+          item.title || item.machineName || item.serviceName || "Machinery",
+          item.vendorName || "Vendor",
+          item.location || item.serviceArea || "Not provided",
+          item.rate ?? item.price ? `₹${Number(item.rate ?? item.price).toLocaleString("en-IN")}` : "Contact",
+          normalizeDisplayStatus(item.status, "Available"),
+        ]);
+        const inventoryRows = (Array.isArray(inventoryRes?.data) ? inventoryRes.data : []).map((item) => [
+          item.title || "Equipment",
+          item.farmerName || item.ownerName || "Owner",
+          item.location || "Not provided",
+          item.price ? `₹${Number(item.price).toLocaleString("en-IN")}` : "Contact",
+          normalizeDisplayStatus(item.status, "Available"),
+        ]);
+        const requestRows = (Array.isArray(requestsRes?.data) ? requestsRes.data : []).map((item) => [
+          `${item.machineryType || "Machinery"} Request`,
+          item.farmerName || "Farmer",
+          item.location || "Not provided",
+          item.acres ? `${item.acres} Acres` : "Rental Request",
+          normalizeDisplayStatus(item.status, "Pending"),
+        ]);
+        return applyStatusOverrides([...serviceRows, ...inventoryRows, ...requestRows], settingsMap);
+      }
+
+      if (path === "/admin/storage") {
+        const [servicesRes, facilitiesRes] = await Promise.all([
+          vendorServiceApi.getServices("STORAGE").catch(() => ({ data: [] })),
+          businessListingApi.getListings("storageFacilities").catch(() => ({ data: [] })),
+        ]);
+        const serviceRows = (Array.isArray(servicesRes?.data) ? servicesRes.data : []).map((item) => [
+          item.title || item.serviceName || "Storage Facility",
+          item.vendorName || "Vendor",
+          item.location || item.serviceArea || "Not provided",
+          item.capacity || (item.quantity ? `${item.quantity} ${item.unit || "Tons"}` : "Not specified"),
+          normalizeDisplayStatus(item.status, "Active"),
+        ]);
+        const facilityRows = (Array.isArray(facilitiesRes?.data) ? facilitiesRes.data : []).map((item) => [
+          item.title || "Storage Facility",
+          item.farmerName || item.ownerName || "Owner",
+          item.location || "Not provided",
+          item.capacity || (item.quantity ? `${item.quantity} ${item.unit || "Tons"}` : "Not specified"),
+          normalizeDisplayStatus(item.status, "Active"),
+        ]);
+        return applyStatusOverrides([...serviceRows, ...facilityRows], settingsMap);
+      }
+
+      if (path === "/admin/enquiries") {
+        const [agentReqs, soilReqs, machReqs, visitReqs, ordersRes, agentApps] = await Promise.all([
+          agentApi.getRequests().catch(() => ({ data: [] })),
+          soilTestingApi.getRequests().catch(() => ({ data: [] })),
+          vendorServiceApi.getMachineryRequests().catch(() => ({ data: [] })),
+          farmVisitApi.getRequests().catch(() => ({ data: [] })),
+          buyerOrderApi.getAllOrders().catch(() => ({ data: [] })),
+          agentApi.getApplications().catch(() => ({ data: [] })),
+        ]);
+        const rowsList = [
+          ...(Array.isArray(agentReqs?.data) ? agentReqs.data : []).map((r) => [
+            r.farmerName || "Farmer",
+            "Agent Support",
+            `${r.crop || "Crop"}${r.requirements ? ` · ${r.requirements}` : ""}`,
+            formatAdminRecordDate(r.createdAt || r.submittedOn),
+            normalizeDisplayStatus(r.status, "Pending"),
+          ]),
+          ...(Array.isArray(soilReqs?.data) ? soilReqs.data : []).map((r) => [
+            r.farmerName || "Farmer",
+            "Soil Testing",
+            `${r.crop || "Soil Sample"}${r.location ? ` · ${r.location}` : ""}`,
+            formatAdminRecordDate(r.requestedOn || r.createdAt),
+            normalizeDisplayStatus(r.status, "Pending"),
+          ]),
+          ...(Array.isArray(machReqs?.data) ? machReqs.data : []).map((r) => [
+            r.farmerName || "Farmer",
+            "Machinery Rental",
+            `${r.machineryType || "Machinery"}${r.acres ? ` (${r.acres} Acres)` : ""}`,
+            formatAdminRecordDate(r.date || r.createdAt),
+            normalizeDisplayStatus(r.status, "Pending"),
+          ]),
+          ...(Array.isArray(visitReqs?.data) ? visitReqs.data : []).map((r) => [
+            r.visitorName || r.farmer || "Visitor",
+            "Farm Visit",
+            `${r.crop || "Farm"}${r.mandal ? ` · ${r.mandal}` : ""}`,
+            formatAdminRecordDate(r.visitDate || r.submittedAt),
+            normalizeDisplayStatus(r.status, "Pending"),
+          ]),
+          ...(Array.isArray(ordersRes?.data) ? ordersRes.data : []).map((r) => [
+            r.buyerName || "Buyer",
+            "Buyer Order",
+            `${r.cropName || "Produce"} (${r.quantity ?? 0} ${r.unit || "Quintals"})`,
+            formatAdminRecordDate(r.orderDate || r.createdAt),
+            normalizeDisplayStatus(r.status, "Pending"),
+          ]),
+          ...(Array.isArray(agentApps?.data) ? agentApps.data : []).map((a) => [
+            a.fullName || a.name || "Applicant",
+            "Agent Application",
+            a.district || a.location || "Field Agent Application",
+            formatAdminRecordDate(a.createdAt),
+            normalizeDisplayStatus(a.status, "Pending"),
+          ]),
+        ];
+        return applyStatusOverrides(rowsList, settingsMap);
+      }
+
+      const stored = settingsMap[storageKey];
+      if (Array.isArray(stored)) return stored;
+      return [];
+    };
+
+    loadRecords()
+      .then((nextRows) => {
+        if (active) setRows(nextRows);
+      })
+      .catch((error) => {
+        console.error(`Could not load admin records for ${path}.`, error);
+        if (active) {
+          setRows([]);
+          setActionError(error?.message || "Unable to load records from the database.");
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [path]);
+
+  const isSettingsBacked = path === "/admin/announcements" || path === "/admin/help-complaints";
+
+  const saveRows = async (nextRows, updatedRowIndex = -1, nextStatus = "") => {
     try {
-      memoryStore.setItem(getRecordStorageKey(path), JSON.stringify(nextRows));
+      const storageKey = getRecordStorageKey(path);
+      if (isSettingsBacked) {
+        await adminApi.saveSetting(storageKey, JSON.stringify(nextRows));
+      } else if (updatedRowIndex >= 0 && nextStatus) {
+        const res = await adminApi.getSettings().catch(() => ({ data: [] }));
+        const map = normalizeAdminSettingsMap(res?.data);
+        const existingOverrides = map[`${storageKey}:overrides`] && typeof map[`${storageKey}:overrides`] === "object"
+          ? map[`${storageKey}:overrides`]
+          : {};
+        const row = rows[updatedRowIndex];
+        const key = `${row[0]}::${row[1]}::${updatedRowIndex}`;
+        await adminApi.saveSetting(
+          `${storageKey}:overrides`,
+          JSON.stringify({ ...existingOverrides, [key]: nextStatus }),
+        );
+      }
       setRows(nextRows);
       setActionError("");
       return true;
     } catch (error) {
       console.error(`Could not save admin records for ${path}.`, error);
-      setActionError("Your change could not be saved. Please try again.");
+      setActionError(error?.message || "Your change could not be saved. Please try again.");
       return false;
     }
   };
@@ -2781,7 +3019,7 @@ function ManagementTable({ path, config }) {
     });
   }, [rows, search, filter]);
 
-  const addAnnouncement = () => {
+  const addAnnouncement = async () => {
     if (!announcement.trim()) {
       setActionError("Enter an announcement title before saving the draft.");
       return;
@@ -2790,7 +3028,7 @@ function ManagementTable({ path, config }) {
       [announcement.trim(), audience, new Date().toLocaleDateString(), "Draft"],
       ...rows,
     ];
-    if (saveRows(nextRows)) setAnnouncement("");
+    if (await saveRows(nextRows)) setAnnouncement("");
   };
 
   const lastColumn = config.columns.length - 1;
@@ -2909,8 +3147,9 @@ function ManagementTable({ path, config }) {
                         value={row[lastColumn]}
                         onChange={(e) => {
                           const originalIndex = rows.indexOf(row);
-                          const nextRows = rows.map((item, i) => i === originalIndex ? [...item.slice(0, -1), e.target.value] : item);
-                          saveRows(nextRows);
+                          const nextStatus = e.target.value;
+                          const nextRows = rows.map((item, i) => i === originalIndex ? [...item.slice(0, -1), nextStatus] : item);
+                          saveRows(nextRows, originalIndex, nextStatus);
                         }}
                         className="ml-2 max-w-32 rounded-lg border border-gray-200 px-2 py-2 text-xs"
                       >
@@ -2924,7 +3163,9 @@ function ManagementTable({ path, config }) {
           </table>
           {actionError && !isAnnouncement && <p role="alert" className="px-5 py-3 text-sm text-red-700">{actionError}</p>}
           {filteredRows.length === 0 && (
-            <p className="p-10 text-center text-sm text-gray-500">No records found.</p>
+            <p className="p-10 text-center text-sm text-gray-500">
+              {isLoading ? "Loading records from database..." : "No records found."}
+            </p>
           )}
         </div>
       </div>
@@ -2953,28 +3194,6 @@ function ManagementTable({ path, config }) {
   );
 }
 
-const providerRecords = [];
-
-const PROVIDER_STATUSES_KEY = "raithanna-admin-provider-statuses";
-
-function getInitialProviders() {
-  const savedStatuses = memoryStore.getItem(PROVIDER_STATUSES_KEY);
-  if (!savedStatuses) return providerRecords;
-  try {
-    const overrides = JSON.parse(savedStatuses);
-    if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) {
-      throw new Error("Saved provider statuses must be an object.");
-    }
-    return providerRecords.map((provider) => ({
-      ...provider,
-      status: overrides[provider.id] || provider.status,
-    }));
-  } catch (error) {
-    console.error("Could not load saved provider statuses.", error);
-    return providerRecords;
-  }
-}
-
 const providerCategoryLinks = [
   { category: "Machinery Rental", label: "Machinery & Rentals", description: "Manage equipment listings and rental availability.", path: "/admin/providers/machinery", icon: Tractor, color: "bg-green-50 text-green-700" },
   { category: "Seeds, Pesticides", label: "Seeds & Pesticides", description: "Browse seed, pesticide and agricultural input providers.", path: "/admin/providers/seeds-pesticides", icon: Sprout, color: "bg-lime-50 text-lime-700" },
@@ -2989,38 +3208,157 @@ const providerCategoryLinks = [
   { category: "Agriculture Expert", label: "Agricultural Experts", description: "Find crop, soil and farm advisory specialists.", path: "/admin/providers/agricultural-expert", icon: Sprout, color: "bg-lime-50 text-lime-700" },
 ];
 
+function matchesVendorCategory(providerCategory, targetCategory) {
+  if (!targetCategory || targetCategory === "All categories") return true;
+  const p = String(providerCategory || "").trim().toLowerCase();
+  const t = String(targetCategory || "").trim().toLowerCase();
+  if (!p) return false;
+  if (p === t) return true;
+  if (t.includes("machinery") && p.includes("machinery")) return true;
+  if (t.includes("storage") && p.includes("storage")) return true;
+  if (t.includes("buyer") && p.includes("buyer")) return true;
+  if (t.includes("expert") && p.includes("expert")) return true;
+  if (t.includes("seed") && p.includes("seed")) return true;
+  if (t.includes("irrigation") && p.includes("irrigation")) return true;
+  if (t.includes("labour") && p.includes("labour")) return true;
+  if (t.includes("fencing") && p.includes("fencing")) return true;
+  if (t.includes("training") && p.includes("training")) return true;
+  if (t.includes("finance") && p.includes("finance")) return true;
+  if (t.includes("testing") && p.includes("testing")) return true;
+  return false;
+}
+
 function ProvidersPage({ initialCategory = "All categories" }) {
-  const [providers, setProviders] = useState(getInitialProviders);
+  const [providers, setProviders] = useState([]);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState(initialCategory);
   const [statusFilter, setStatusFilter] = useState("All statuses");
   const [selectedProvider, setSelectedProvider] = useState(null);
+  const [vendorDetails, setVendorDetails] = useState(null);
+  const [vendorDetailsLoading, setVendorDetailsLoading] = useState(false);
+  const [vendorDetailsError, setVendorDetailsError] = useState("");
+  const activeVendorIdRef = useRef(null);
   const [statusError, setStatusError] = useState("");
-  const categories = [...new Set(providers.map((provider) => provider.category))];
+  const [isLoading, setIsLoading] = useState(true);
 
-  const filteredProviders = providers.filter((provider) => {
+  useEffect(() => {
+    let active = true;
+    adminApi.getUsers()
+      .then((res) => {
+        if (!res?.success || !Array.isArray(res.data)) {
+          throw new Error(res?.message || "Unable to load vendors from database.");
+        }
+        const vendorUsers = res.data
+          .filter((u) => String(u.role || "").trim().toLowerCase() === "vendor")
+          .map((u) => ({
+            id: u.id,
+            business: u.businessName || u.fullName || "Vendor",
+            name: u.fullName || u.ownerName || u.businessName || "Vendor",
+            owner: u.ownerName || u.fullName || "",
+            category: u.vendorType || (u.vendorTypes ? String(u.vendorTypes).split(",")[0].trim() : "Vendor"),
+            vendorTypes: u.vendorTypes || u.vendorType || "",
+            location: [u.village, u.mandal, u.district, u.state].filter(Boolean).join(", ") || "Location not provided",
+            serviceArea: u.serviceArea || [u.mandal, u.district, u.state].filter(Boolean).join(", ") || u.address || "Not specified",
+            experience: u.experienceYears ? `${u.experienceYears} years` : "Not specified",
+            licenseNumber: u.licenseNumber || "",
+            tagline: u.tagline || "",
+            joined: u.createdAt
+              ? new Date(u.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+              : "Registered",
+            phone: u.mobile || "Not provided",
+            contactNumber: u.contactNumber || u.mobile || "",
+            email: u.email || "",
+            status: u.vendorApprovalStatus || u.status || "Pending",
+            accountStatus: u.status || "Active",
+          }));
+        if (active) {
+          setProviders(vendorUsers);
+          setStatusError("");
+        }
+      })
+      .catch((error) => {
+        console.error("Could not load providers.", error);
+        if (active) setStatusError(error?.message || "Unable to load registered providers from database.");
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const openVendorDetails = async (provider) => {
+    activeVendorIdRef.current = provider.id;
+    setSelectedProvider(provider);
+    setVendorDetails(null);
+    setVendorDetailsError("");
+    setVendorDetailsLoading(true);
+    try {
+      const response = await adminApi.getVendorDetails(provider.id);
+      if (!response?.success || !response?.data?.vendor) {
+        throw new Error(response?.message || "Unable to load vendor details from database.");
+      }
+      if (String(response.data.vendor.id) !== String(provider.id)) {
+        throw new Error("Returned vendor record did not match selected vendor ID.");
+      }
+      if (activeVendorIdRef.current === provider.id) {
+        setVendorDetails(response.data);
+      }
+    } catch (error) {
+      console.error(`Could not load details for vendor ${provider.id}.`, error);
+      if (activeVendorIdRef.current === provider.id) {
+        setVendorDetailsError(
+          error.response?.data?.message || error.message || "Unable to load vendor records from database.",
+        );
+      }
+    } finally {
+      if (activeVendorIdRef.current === provider.id) {
+        setVendorDetailsLoading(false);
+      }
+    }
+  };
+
+  const closeVendorDetails = () => {
+    activeVendorIdRef.current = null;
+    setSelectedProvider(null);
+    setVendorDetails(null);
+    setVendorDetailsError("");
+    setVendorDetailsLoading(false);
+  };
+
+  const categoryPage = initialCategory !== "All categories";
+  const scopedProviders = categoryPage
+    ? providers.filter((provider) => matchesVendorCategory(provider.category, initialCategory))
+    : providers;
+  const categories = [...new Set(scopedProviders.map((provider) => provider.category))];
+
+  const filteredProviders = scopedProviders.filter((provider) => {
     const matchesSearch = Object.values(provider).join(" ").toLowerCase().includes(search.toLowerCase());
-    const matchesCategory = categoryFilter === "All categories" || provider.category === categoryFilter;
+    const matchesCategory = matchesVendorCategory(provider.category, categoryFilter);
     const matchesStatus = statusFilter === "All statuses" || provider.status === statusFilter;
     return matchesSearch && matchesCategory && matchesStatus;
   });
 
-  const updateProviderStatus = (id, status) => {
-    const nextProviders = providers.map((provider) =>
-      provider.id === id ? { ...provider, status } : provider
-    );
-    const overrides = Object.fromEntries(nextProviders.map((provider) => [provider.id, provider.status]));
+  const updateProviderStatus = async (id, status) => {
     try {
-      memoryStore.setItem(PROVIDER_STATUSES_KEY, JSON.stringify(overrides));
-      setProviders(nextProviders);
+      await adminApi.updateUserStatus(id, status);
+      setProviders((current) =>
+        current.map((provider) => (provider.id === id ? { ...provider, status } : provider)),
+      );
+      setSelectedProvider((current) =>
+        current && current.id === id ? { ...current, status } : current,
+      );
+      setVendorDetails((current) =>
+        current?.vendor && current.vendor.id === id
+          ? { ...current, vendor: { ...current.vendor, vendorApprovalStatus: status, status } }
+          : current,
+      );
       setStatusError("");
     } catch (error) {
       console.error("Could not save provider status.", error);
-      setStatusError("The provider status could not be saved. Please try again.");
+      setStatusError(error?.message || "The provider status could not be saved. Please try again.");
     }
   };
 
-  const categoryPage = initialCategory !== "All categories";
   const providerHeading = initialCategory.endsWith("Providers")
     ? initialCategory
     : `${initialCategory} Providers`;
@@ -3056,9 +3394,9 @@ function ProvidersPage({ initialCategory = "All categories" }) {
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat title="Total Vendors" value={providers.length} icon="♧" color="bg-green-50 text-green-700" />
-        <Stat title="Active Vendors" value={providers.filter((provider) => provider.status === "Active").length} icon="✓" color="bg-blue-50 text-blue-700" />
-        <Stat title="Pending Review" value={providers.filter((provider) => provider.status === "Pending").length} icon="◷" color="bg-orange-50 text-orange-700" />
+        <Stat title="Total Vendors" value={scopedProviders.length} icon="♧" color="bg-green-50 text-green-700" />
+        <Stat title="Active Vendors" value={scopedProviders.filter((provider) => provider.status === "Active").length} icon="✓" color="bg-blue-50 text-blue-700" />
+        <Stat title="Pending Review" value={scopedProviders.filter((provider) => provider.status === "Pending").length} icon="◷" color="bg-orange-50 text-orange-700" />
         <Stat title="Vendor Categories" value={categories.length} icon="⌕" color="bg-purple-50 text-purple-700" />
       </div>
 
@@ -3103,9 +3441,11 @@ function ProvidersPage({ initialCategory = "All categories" }) {
         <div className="flex items-center justify-between border-b border-gray-100 p-5">
           <div>
             <h2 className="font-semibold text-gray-900">Provider Directory</h2>
-            <p className="mt-1 text-sm text-gray-500">Demo profiles across all service categories</p>
+            <p className="mt-1 text-sm text-gray-500">Registered profiles across all service categories</p>
           </div>
-          <span className="text-sm text-gray-500">{filteredProviders.length} providers</span>
+          <span className="text-sm text-gray-500">
+            {isLoading ? "Loading..." : `${filteredProviders.length} providers`}
+          </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left">
@@ -3118,7 +3458,11 @@ function ProvidersPage({ initialCategory = "All categories" }) {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filteredProviders.map((provider) => (
-                <tr key={provider.id} className="hover:bg-gray-50">
+                <tr
+                  key={provider.id}
+                  onClick={() => openVendorDetails(provider)}
+                  className="cursor-pointer hover:bg-gray-50"
+                >
                   <td className="px-5 py-4">
                     <p className="font-semibold text-gray-900">{provider.name}</p>
                     <p className="mt-1 text-xs text-gray-500">{provider.business} · {provider.id}</p>
@@ -3134,10 +3478,10 @@ function ProvidersPage({ initialCategory = "All categories" }) {
                       {provider.status}
                     </span>
                   </td>
-                  <td className="px-5 py-4">
+                  <td className="px-5 py-4" onClick={(event) => event.stopPropagation()}>
                     <button
                       type="button"
-                      onClick={() => setSelectedProvider(provider)}
+                      onClick={() => openVendorDetails(provider)}
                       className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100"
                     >
                       View
@@ -3161,32 +3505,180 @@ function ProvidersPage({ initialCategory = "All categories" }) {
         </div>
       </div>
 
-      {selectedProvider && (
-        <AdminDetailsDialog
-          title={selectedProvider.business}
-          subtitle={`${selectedProvider.name} · ${selectedProvider.id}`}
-          status={selectedProvider.status}
-          onClose={() => setSelectedProvider(null)}
-          sections={[
-            {
-              title: "Provider account",
-              fields: [
-                ["Business name", selectedProvider.business],
-                ["Provider name", selectedProvider.name],
-                ["Service category", selectedProvider.category],
-                ["Email", selectedProvider.email],
-                ["Phone", selectedProvider.phone],
-                ["Base location", selectedProvider.location],
-                ["Service area", selectedProvider.serviceArea],
-                ["Experience", selectedProvider.experience],
-                ["Customer rating", selectedProvider.rating],
-                ["Active listings / capacity", selectedProvider.listings],
-                ["Joined", selectedProvider.joined],
-              ],
-            },
-          ]}
-        />
-      )}
+      {selectedProvider && (() => {
+        const v = vendorDetails?.vendor || {};
+        const services = Array.isArray(vendorDetails?.services) ? vendorDetails.services : [];
+        const businessListings = Array.isArray(vendorDetails?.listings) ? vendorDetails.listings : [];
+        const landListings = Array.isArray(vendorDetails?.landListings) ? vendorDetails.landListings : [];
+        const orders = Array.isArray(vendorDetails?.orders) ? vendorDetails.orders : [];
+        const diseaseReports = Array.isArray(vendorDetails?.diseaseReports) ? vendorDetails.diseaseReports : [];
+        const soilRequests = Array.isArray(vendorDetails?.soilTestRequests) ? vendorDetails.soilTestRequests : [];
+        const agentRequests = Array.isArray(vendorDetails?.agentRequests) ? vendorDetails.agentRequests : [];
+        const machineryRequests = Array.isArray(vendorDetails?.machineryRequests) ? vendorDetails.machineryRequests : [];
+        const farmVisits = Array.isArray(vendorDetails?.farmVisits) ? vendorDetails.farmVisits : [];
+
+        const relatedItems = [
+          ...diseaseReports.map((rep) => ({
+            id: rep.id,
+            title: `Crop Disease Diagnosis · ${rep.crop || "Crop"}`,
+            badge: rep.status || "Diagnosed",
+            meta: `Farmer: ${rep.farmerName || "Farmer"} · Severity: ${rep.severity || "N/A"} · ${formatAdminRecordDate(rep.createdAt)}`,
+            detail: rep.diagnosis || rep.recommendations || rep.findings || "",
+          })),
+          ...soilRequests.map((req) => ({
+            id: req.id,
+            title: `Soil Test Request · ${req.crop || "Soil"}`,
+            badge: normalizeDisplayStatus(req.status, "Pending"),
+            meta: `Farmer: ${req.farmerName || "Farmer"} · ${req.location || "N/A"} · ${formatAdminRecordDate(req.requestedOn || req.createdAt)}`,
+            detail: "",
+          })),
+          ...agentRequests.map((req) => ({
+            id: req.id,
+            title: `Assigned Agent Request · ${req.crop || "Crop Need"}`,
+            badge: normalizeDisplayStatus(req.status, "New"),
+            meta: `Farmer: ${req.farmerName || "Farmer"} · ${req.location || "N/A"} · ${formatAdminRecordDate(req.createdAt)}`,
+            detail: req.serviceNeeded || req.notes || "",
+          })),
+          ...machineryRequests.map((req) => ({
+            id: req.id,
+            title: `Machinery Request · ${req.machineryType || "Equipment"}`,
+            badge: normalizeDisplayStatus(req.status, "Pending"),
+            meta: `${req.acres ? `${req.acres} Acres · ` : ""}${req.location || "N/A"} · ${formatAdminRecordDate(req.date || req.createdAt)}`,
+            detail: "",
+          })),
+          ...farmVisits.map((fv) => ({
+            id: fv.id,
+            title: `Farm Visit · ${fv.crop || "Farm"}`,
+            badge: normalizeDisplayStatus(fv.status, "Pending"),
+            meta: `Visitor: ${fv.visitorName || "Visitor"} · ${formatAdminRecordDate(fv.visitDate || fv.submittedAt)}`,
+            detail: fv.message || "",
+          })),
+        ];
+
+        const allListingItems = [
+          ...businessListings.map((item) => ({
+            id: item.id,
+            title: item.title || item.facilityName || item.crop || item.name || "Listing",
+            badge: normalizeDisplayStatus(item.status, "Active"),
+            meta: [
+              item.type,
+              item.quantity ? `${item.quantity} ${item.unit || ""}`.trim() : null,
+              item.price ? `₹${Number(item.price).toLocaleString("en-IN")}${item.priceUnit ? ` / ${item.priceUnit}` : ""}` : null,
+              item.location,
+              formatAdminRecordDate(item.createdAt),
+            ].filter(Boolean).join(" · "),
+            detail: item.description || "",
+          })),
+          ...landListings.map((land) => ({
+            id: land.id,
+            title: land.landName || `Farmland · ${land.surveyNumber || land.id}`,
+            badge: land.available === false ? "Blocked" : "Active",
+            meta: [
+              "Farmland",
+              land.area ? `${land.area} ${land.unit || "Acres"}` : null,
+              land.expectedRent ? `₹${Number(land.expectedRent).toLocaleString("en-IN")}` : null,
+              [land.village, land.mandal, land.district].filter(Boolean).join(", "),
+              formatAdminRecordDate(land.createdAt),
+            ].filter(Boolean).join(" · "),
+            detail: land.soilType ? `Soil: ${land.soilType}` : "",
+          })),
+        ];
+
+        const vendorLocation = [v.village, v.mandal, v.district, v.state].filter(Boolean).join(", ") || selectedProvider.location;
+
+        return (
+          <AdminDetailsDialog
+            title={v.businessName || selectedProvider.business}
+            subtitle={`${v.fullName || selectedProvider.name} · Account ID #${v.id || selectedProvider.id}`}
+            status={v.vendorApprovalStatus || v.status || selectedProvider.status}
+            loading={vendorDetailsLoading}
+            error={vendorDetailsError}
+            onClose={closeVendorDetails}
+            sections={[
+              {
+                title: "Profile information",
+                fields: [
+                  ["Account ID", v.id || selectedProvider.id],
+                  ["Full name", v.fullName || selectedProvider.name],
+                  ["Mobile", v.mobile || selectedProvider.phone],
+                  ["Email", v.email || selectedProvider.email],
+                  ["Account status", v.status || selectedProvider.accountStatus],
+                  ["Approval status", v.vendorApprovalStatus || selectedProvider.status],
+                  ["Joined", v.createdAt ? formatAdminRecordDate(v.createdAt) : selectedProvider.joined],
+                  ["Profile completed", v.profileCompleted ? "Yes" : "No"],
+                ],
+              },
+              {
+                title: "Business details",
+                fields: [
+                  ["Business name", v.businessName || selectedProvider.business],
+                  ["Owner name", v.ownerName || v.fullName || selectedProvider.owner],
+                  ["Primary category", v.vendorType || selectedProvider.category],
+                  ["All categories", v.vendorTypes || selectedProvider.vendorTypes],
+                  ["Tagline", v.tagline || selectedProvider.tagline],
+                  ["License number", v.licenseNumber || selectedProvider.licenseNumber],
+                  ["Experience", v.experienceYears ? `${v.experienceYears} years` : selectedProvider.experience],
+                  ["Base location", vendorLocation],
+                  ["Service area", v.serviceArea || selectedProvider.serviceArea],
+                  ["Contact number", v.contactNumber || v.mobile || selectedProvider.contactNumber],
+                ],
+              },
+            ]}
+            collections={[
+              {
+                title: `Services (${services.length})`,
+                emptyMessage: "No services registered by this vendor.",
+                items: services.map((srv) => ({
+                  id: srv.id,
+                  title: srv.title || srv.serviceName || srv.machineName || srv.productName || "Service",
+                  badge: normalizeDisplayStatus(srv.status, "Active"),
+                  meta: [
+                    srv.serviceType,
+                    srv.category,
+                    srv.rate ?? srv.price ? `₹${Number(srv.rate ?? srv.price).toLocaleString("en-IN")}${srv.unit || srv.priceUnit ? ` / ${srv.unit || srv.priceUnit}` : ""}` : null,
+                    srv.location || srv.serviceArea,
+                    formatAdminRecordDate(srv.createdAt),
+                  ].filter(Boolean).join(" · "),
+                  detail: srv.description || "",
+                })),
+              },
+              {
+                title: `Listings (${allListingItems.length})`,
+                emptyMessage: "No business or land listings created by this vendor.",
+                items: allListingItems,
+              },
+              {
+                title: `Orders & Bookings (${orders.length})`,
+                emptyMessage: "No orders or bookings for this vendor.",
+                items: orders.map((ord) => ({
+                  id: ord.id,
+                  title: `${ord.cropName || "Order"} (${ord.id})`,
+                  badge: normalizeDisplayStatus(ord.status, "Pending"),
+                  meta: [
+                    ord.quantity ? `${ord.quantity} ${ord.unit || ""}`.trim() : null,
+                    ord.totalPrice ? `₹${Number(ord.totalPrice).toLocaleString("en-IN")}` : null,
+                    ord.buyerName ? `Buyer: ${ord.buyerName}` : null,
+                    ord.orderDate || formatAdminRecordDate(ord.createdAt),
+                  ].filter(Boolean).join(" · "),
+                  detail: ord.deliveryAddress ? `Delivery / Location: ${ord.deliveryAddress}` : "",
+                })),
+              },
+              {
+                title: `Related Records (${relatedItems.length})`,
+                emptyMessage: "No related reports or service requests for this vendor.",
+                items: relatedItems,
+              },
+            ]}
+            actions={["Active", "Pending", "Blocked"]
+              .filter((st) => st !== (v.vendorApprovalStatus || selectedProvider.status))
+              .map((st) => ({
+                label: st === "Active" ? "Approve / Activate" : st === "Blocked" ? "Block Vendor" : "Mark Pending",
+                tone: st === "Active" ? "primary" : st === "Blocked" ? "danger" : "neutral",
+                onClick: () => updateProviderStatus(selectedProvider.id, st),
+              }))}
+          />
+        );
+      })()}
     </div>
   );
 }
@@ -3287,47 +3779,51 @@ function ReportsPage() {
   );
 }
 
-const ADMIN_SETTINGS_KEY = "raithanna-admin-settings";
 const defaultAdminSettings = {
   name: "Raithanna Admin",
   email: "admin@raithanna.com",
   notifications: true,
 };
 
-function getAdminSettings() {
-  const savedSettings = memoryStore.getItem(ADMIN_SETTINGS_KEY);
-  if (!savedSettings) return defaultAdminSettings;
-
-  try {
-    const parsedSettings = JSON.parse(savedSettings);
-    return {
-      ...defaultAdminSettings,
-      ...parsedSettings,
-    };
-  } catch (error) {
-    console.error("Could not load admin settings.", error);
-    return defaultAdminSettings;
-  }
-}
-
 function SettingsPage() {
-  const [settings, setSettings] = useState(getAdminSettings);
+  const [settings, setSettings] = useState(defaultAdminSettings);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
 
-  const saveSettings = (event) => {
+  useEffect(() => {
+    let active = true;
+    adminApi.getSettings()
+      .then((res) => {
+        const remote = normalizeAdminSettingsMap(res?.data);
+        if (active) {
+          setSettings({
+            name: remote.name || defaultAdminSettings.name,
+            email: remote.email || defaultAdminSettings.email,
+            notifications: remote.notifications === undefined
+              ? defaultAdminSettings.notifications
+              : String(remote.notifications) === "true",
+          });
+        }
+      })
+      .catch((loadError) => {
+        console.error("Could not load admin settings.", loadError);
+        if (active) setError(loadError?.message || "Unable to load admin settings.");
+      });
+    return () => { active = false; };
+  }, []);
+
+  const saveSettings = async (event) => {
     event.preventDefault();
     try {
-      memoryStore.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings));
-    Object.entries(settings).forEach(([k, v]) => {
-      adminApi.saveSetting(k, String(v)).catch(() => {});
-    });
+      await Promise.all(
+        Object.entries(settings).map(([k, v]) => adminApi.saveSetting(k, String(v))),
+      );
       setSaved(true);
       setError("");
     } catch (saveError) {
       console.error("Could not save admin settings.", saveError);
       setSaved(false);
-      setError("Unable to save settings. Please try again.");
+      setError(saveError?.message || "Unable to save settings. Please try again.");
     }
   };
 
@@ -3358,7 +3854,7 @@ function SettingsPage() {
           <button type="submit" className="rounded-xl bg-green-700 px-6 py-3 font-semibold text-white hover:bg-green-800">
             Save Settings
           </button>
-          {saved && <p className="text-sm text-green-700">Settings saved on this browser.</p>}
+          {saved && <p className="text-sm text-green-700">Settings saved to the database.</p>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </form>
       </div>
@@ -3375,9 +3871,9 @@ function AdminManagementPages({ activePage }) {
   } else if (activePage === "/admin/farmers") {
     content = <FarmersPage />;
   } else if (activePage === "/admin/providers") {
-    content = <ProvidersPage />;
+    content = <ProvidersPage key={activePage} />;
   } else if (providerCategory) {
-    content = <ProvidersPage initialCategory={providerCategory.category} />;
+    content = <ProvidersPage key={activePage} initialCategory={providerCategory.category} />;
   } else if (activePage === "/admin/reports") {
     content = <ReportsPage />;
   } else if (activePage === "/admin/settings") {
@@ -3385,7 +3881,7 @@ function AdminManagementPages({ activePage }) {
   } else {
     const config = pageData[activePage];
     content = config ? (
-      <ManagementTable path={activePage} config={config} />
+      <ManagementTable key={activePage} path={activePage} config={config} />
     ) : (
       <div className="rounded-2xl bg-white p-8 text-gray-600">Page not found.</div>
     );

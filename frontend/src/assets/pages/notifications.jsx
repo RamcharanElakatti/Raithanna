@@ -13,12 +13,8 @@ import {
 } from 'lucide-react'
 import { AUTH_CHANGE_EVENT, fetchCurrentUser, getCurrentUser } from '../../services/authSession.js'
 import { dailyUpdateApi, notificationMessageApi } from '../../services/api.js'
-import { memoryStore } from '../../services/dataStore.js'
 import {
-  DAILY_UPDATES_KEY,
   getDailyUpdateItems,
-  mergeDailyUpdates,
-  normalizeDailyUpdates,
   sortDailyUpdates,
 } from '../../services/dailyUpdates.js'
 import {
@@ -26,17 +22,6 @@ import {
   isNotificationForUser,
   isUserFacingNotification,
 } from '../../services/notificationRecipients.js'
-
-function readDailyUpdates() {
-  const savedUpdates = memoryStore.getItem(DAILY_UPDATES_KEY)
-  if (!savedUpdates) return []
-
-  const updates = JSON.parse(savedUpdates)
-  if (!Array.isArray(updates)) {
-    throw new Error('Saved daily updates have an invalid format.')
-  }
-  return normalizeDailyUpdates(updates)
-}
 
 function formatPrice(price) {
   const value = Number(price)
@@ -383,48 +368,28 @@ export default function Notifications({ user: authenticatedUser }) {
     let active = true
 
     async function refreshDailyUpdates() {
-      let localUpdates = []
-      try {
-        localUpdates = readDailyUpdates()
-        if (active) {
-          setDailyUpdates(sortDailyUpdates(localUpdates))
-          setDailyUpdatesError('')
-        }
-      } catch (error) {
-        console.error('Unable to load saved daily updates.', error)
-      }
-
       try {
         const response = await dailyUpdateApi.getAllUpdates()
         const remoteUpdates = getDailyUpdateItems(response)
         if (active) {
-          setDailyUpdates(mergeDailyUpdates(localUpdates, remoteUpdates))
+          setDailyUpdates(sortDailyUpdates(remoteUpdates))
           setDailyUpdatesError('')
         }
       } catch (error) {
         console.error('Unable to refresh daily updates from the server.', error)
         if (active) {
-          setDailyUpdates(sortDailyUpdates(localUpdates))
-          setDailyUpdatesError('Could not refresh daily updates from the server. Showing saved updates.')
+          setDailyUpdatesError(error?.message || 'Could not load daily updates from the server.')
         }
-      }
-    }
-
-    function handleStorageChange(event) {
-      if (event.key === DAILY_UPDATES_KEY || event.key === null) {
-        refreshDailyUpdates()
       }
     }
 
     refreshDailyUpdates()
     const refreshInterval = window.setInterval(refreshDailyUpdates, 30000)
-    window.addEventListener('storage', handleStorageChange)
     window.addEventListener('raithanna-agri-daily-update', refreshDailyUpdates)
     window.addEventListener('focus', refreshDailyUpdates)
     return () => {
       active = false
       window.clearInterval(refreshInterval)
-      window.removeEventListener('storage', handleStorageChange)
       window.removeEventListener('raithanna-agri-daily-update', refreshDailyUpdates)
       window.removeEventListener('focus', refreshDailyUpdates)
     }

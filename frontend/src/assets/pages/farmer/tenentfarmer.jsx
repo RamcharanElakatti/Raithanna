@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { landService, leaseApplicationService } from '../../../services/tenancyService.js';
+import { resolveUploadedFileUrl } from '../../../services/api.js';
+import { AUTH_CHANGE_EVENT, getCurrentUser, initAuthSession } from '../../../services/authSession.js';
 import {
   CheckCircle2,
   Loader2,
@@ -76,24 +78,24 @@ function LeaseAgreementModal({ isOpen, onClose, agreement }) {
     const textContent = `
 ===========================================================
 RAITHANNA AGRICULTURAL FAIR TENANCY AGREEMENT
-Reference No: ${agreement.agreementNo || 'LSE-AGR-2026-001'}
-Date of Agreement: ${agreement.agreementDate || new Date().toISOString().split('T')[0]}
+Reference No: ${agreement.agreementNo || ''}
+Date of Agreement: ${agreement.agreementDate || ''}
 Status: ${agreement.status || 'Agreement Finalized'}
 ===========================================================
 
 1. PARTIES:
-   Landowner (Lessor): ${agreement.landowner || 'Venkat Rao'} (Contact: +91 ${agreement.landownerPhone || '9848099887'})
-   Tenant Farmer (Lessee): ${agreement.tenant || 'Krishna Murthy'} (Contact: +91 ${agreement.tenantPhone || '9848056789'})
+   Landowner (Lessor): ${agreement.landowner || '—'} (Contact: ${agreement.landownerPhone ? `+91 ${agreement.landownerPhone}` : '—'})
+   Tenant Farmer (Lessee): ${agreement.tenant || '—'} (Contact: ${agreement.tenantPhone ? `+91 ${agreement.tenantPhone}` : '—'})
 
 2. DEMISED FARMLAND PROPERTY:
    Land Name: ${agreement.landTitle || 'Farmland Parcel'}
-   Area & Location: ${agreement.landArea || '4.0 Acres at Turkayamjal, Ranga Reddy'}
-   Irrigation Source: ${agreement.waterFacility || 'Borewell with Solar Pump'}
+   Area & Location: ${agreement.landArea || '—'}
+   Irrigation Source: ${agreement.waterFacility || '—'}
 
 3. FINANCIAL & LEASE TERMS:
-   Agreed Lease Rent: ₹ ${Number(agreement.annualRent || 25000).toLocaleString()} / Acre / Year
-   Duration of Lease: ${agreement.duration || '2 Years'}
-   Payment Schedule: ${agreement.paymentSchedule || 'Half-yearly in two equal advance installments'}
+   Agreed Lease Rent: ₹ ${Number(agreement.annualRent || 0).toLocaleString()} / Acre / Year
+   Duration of Lease: ${agreement.duration || '—'}
+   Payment Schedule: ${agreement.paymentSchedule || 'As agreed by both parties'}
 
 4. COVENANTS AND RESPONSIBILITIES:
    - Tenant Farmer undertakes good agricultural stewardship, maintaining soil fertility.
@@ -136,7 +138,7 @@ Confirmed & Executed through Raithanna Ecosystem
               </div>
               <div>
                 <span className="text-[10px] font-black uppercase text-emerald-800 tracking-wider bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                  LEGAL DEMO AGREEMENT
+                  FAIR LEASE AGREEMENT
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-[#183b27] mt-0.5">
                   Fair Agricultural Tenancy Agreement
@@ -170,11 +172,11 @@ Confirmed & Executed through Raithanna Ecosystem
           <div>
             <span className="text-gray-500 font-semibold">Agreement Reference: </span>
             <strong className="text-emerald-950 font-black text-sm">
-              {agreement.agreementNo || 'LSE-AGR-2026-99'}
+              {agreement.agreementNo || '—'}
             </strong>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-gray-500">Execution Date: {agreement.agreementDate || '2026-11-11'}</span>
+            <span className="text-gray-500">Execution Date: {agreement.agreementDate || '—'}</span>
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-black text-[10px]">
               {agreement.status || 'Agreement Finalized'}
             </span>
@@ -185,14 +187,14 @@ Confirmed & Executed through Raithanna Ecosystem
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 space-y-1">
             <span className="text-[10px] font-black uppercase text-gray-500 block">Landowner (Lessor)</span>
-            <p className="font-extrabold text-sm text-[#183b27]">{agreement.landowner || 'Venkat Rao'}</p>
-            <p className="text-gray-600 font-medium">Contact: +91 {agreement.landownerPhone || '9848099887'}</p>
+            <p className="font-extrabold text-sm text-[#183b27]">{agreement.landowner || '—'}</p>
+            <p className="text-gray-600 font-medium">Contact: {agreement.landownerPhone ? `+91 ${agreement.landownerPhone}` : '—'}</p>
           </div>
 
           <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 space-y-1">
             <span className="text-[10px] font-black uppercase text-gray-500 block">Tenant Farmer (Lessee)</span>
-            <p className="font-extrabold text-sm text-[#183b27]">{agreement.tenant || 'Krishna Murthy'}</p>
-            <p className="text-gray-600 font-medium">Contact: +91 {agreement.tenantPhone || '9848056789'}</p>
+            <p className="font-extrabold text-sm text-[#183b27]">{agreement.tenant || '—'}</p>
+            <p className="text-gray-600 font-medium">Contact: {agreement.tenantPhone ? `+91 ${agreement.tenantPhone}` : '—'}</p>
           </div>
         </div>
 
@@ -202,16 +204,16 @@ Confirmed & Executed through Raithanna Ecosystem
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <span className="text-gray-500 block text-[11px]">Farmland Property</span>
-              <strong className="text-gray-900">{agreement.landTitle || 'Fertile Parcel'}</strong>
-              <p className="text-gray-500 text-[11px]">{agreement.landArea || '4.0 Acres'}</p>
+              <strong className="text-gray-900">{agreement.landTitle || 'Farmland Parcel'}</strong>
+              <p className="text-gray-500 text-[11px]">{agreement.landArea || '—'}</p>
             </div>
             <div>
               <span className="text-gray-500 block text-[11px]">Agreed Annual Rent</span>
               <strong className="text-emerald-700 text-sm">
-                ₹ {Number(agreement.annualRent || 25000).toLocaleString()} / Acre / Year
+                ₹ {Number(agreement.annualRent || 0).toLocaleString()} / Acre / Year
               </strong>
               <p className="text-gray-500 text-[11px]">
-                {agreement.paymentSchedule || 'Half-yearly advance installments'}
+                {agreement.paymentSchedule || 'As agreed by both parties'}
               </p>
             </div>
             <div>
@@ -259,7 +261,7 @@ Confirmed & Executed through Raithanna Ecosystem
    3. LEASE APPLICATION MODAL (Embedded)
    ========================================================================== */
 function LeaseApplicationModal({ isOpen, onClose, land, onSubmit, isSubmitting }) {
-  const [proposedRent, setProposedRent] = useState(() => (land ? String(land.proposedRent) : '25000'));
+  const [proposedRent, setProposedRent] = useState(() => (land ? String(land.proposedRent ?? land.expectedRent ?? '') : ''));
   const [proposedDuration, setProposedDuration] = useState('2 Years');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -319,11 +321,11 @@ function LeaseApplicationModal({ isOpen, onClose, land, onSubmit, isSubmitting }
           <div className="flex items-center gap-4 text-gray-600">
             <span className="flex items-center gap-1">
               <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-              {land.village}, {land.district}
+              {[land.village, land.district].filter(Boolean).join(', ') || land.location || 'Location pending'}
             </span>
             <span className="flex items-center gap-1">
               <Droplet className="w-3.5 h-3.5 text-blue-500" />
-              {land.irrigation}
+              {land.irrigation || land.waterSource || 'Not specified'}
             </span>
           </div>
 
@@ -332,7 +334,7 @@ function LeaseApplicationModal({ isOpen, onClose, land, onSubmit, isSubmitting }
               Landowner: <strong className="text-emerald-950">{land.ownerName}</strong> (+91 {land.ownerPhone})
             </span>
             <span className="text-emerald-900 font-bold">
-              Asking: ₹ {Number(land.proposedRent).toLocaleString()} / Acre / Yr
+              Asking: ₹ {Number(land.proposedRent ?? land.expectedRent ?? 0).toLocaleString()} / Acre / Yr
             </span>
           </div>
         </div>
@@ -437,7 +439,7 @@ function LandListingCard({ land, myApplication, onApply, onViewAgreement }) {
         <div className="relative h-48 w-full bg-gray-100 overflow-hidden">
           <img
             src={
-              land.photo ||
+              resolveUploadedFileUrl(land.photo || land.imageUrl) ||
               'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80'
             }
             alt={land.landName}
@@ -447,7 +449,7 @@ function LandListingCard({ land, myApplication, onApply, onViewAgreement }) {
             {land.area} Acres Farmland
           </div>
           <div className="absolute bottom-3 right-3 bg-white/95 backdrop-blur-xs text-emerald-950 text-xs font-black px-3 py-1 rounded-full shadow-sm border border-emerald-100">
-            ₹ {Number(land.proposedRent).toLocaleString()} / Acre / Year
+            ₹ {Number(land.proposedRent ?? land.expectedRent ?? 0).toLocaleString()} / Acre / Year
           </div>
         </div>
 
@@ -461,12 +463,12 @@ function LandListingCard({ land, myApplication, onApply, onViewAgreement }) {
             <div className="flex items-center gap-1.5 truncate">
               <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
               <span className="truncate">
-                {land.village}, {land.district}
+                {[land.village, land.district].filter(Boolean).join(', ') || land.location || 'Location pending'}
               </span>
             </div>
             <div className="flex items-center gap-1.5 truncate">
               <Droplet className="w-4 h-4 text-blue-500 shrink-0" />
-              <span className="truncate">{land.irrigation}</span>
+              <span className="truncate">{land.irrigation || land.waterSource || 'Not specified'}</span>
             </div>
           </div>
 
@@ -540,23 +542,19 @@ export default function TenantFarmer() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
-  // Default demo tenant identity
-  const tenantPhone = '9848056789';
+  const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
+  const tenantPhone = currentUser?.mobile || currentUser?.phone || '';
+  const tenantName = currentUser?.fullName || currentUser?.name || '';
 
-  useEffect(() => {
-    loadData();
-    const handleStoreUpdate = () => loadData();
-    window.addEventListener('raithanna-store-updated', handleStoreUpdate);
-    return () => window.removeEventListener('raithanna-store-updated', handleStoreUpdate);
-  }, []);
-
-  async function loadData() {
+  const loadData = useCallback(async (userOverride = undefined) => {
+    const activeUser = userOverride !== undefined ? userOverride : getCurrentUser();
+    const resolvedPhone = activeUser?.mobile || activeUser?.phone || '';
     try {
       setLoading(true);
       setError(null);
       const [availableLands, myApps] = await Promise.all([
         landService.getAvailableLands(),
-        leaseApplicationService.getTenantApplications(tenantPhone),
+        resolvedPhone ? leaseApplicationService.getTenantApplications(resolvedPhone) : Promise.resolve([]),
       ]);
       setLands(availableLands || []);
       setApplications(myApps || []);
@@ -566,7 +564,40 @@ export default function TenantFarmer() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const syncAndLoad = (userObj) => {
+      if (!active) return;
+      setCurrentUser(userObj || null);
+      loadData(userObj || null);
+    };
+
+    syncAndLoad(getCurrentUser());
+    initAuthSession().then((hydratedUser) => {
+      if (active) {
+        syncAndLoad(hydratedUser || getCurrentUser());
+      }
+    });
+
+    const handleAuthChange = (event) => {
+      syncAndLoad(event?.detail ?? getCurrentUser());
+    };
+    const handleStoreUpdate = () => {
+      if (active) {
+        loadData(getCurrentUser());
+      }
+    };
+
+    window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+    window.addEventListener('raithanna-store-updated', handleStoreUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
+      window.removeEventListener('raithanna-store-updated', handleStoreUpdate);
+    };
+  }, [loadData]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -582,8 +613,8 @@ export default function TenantFarmer() {
       setIsSubmitting(true);
       await leaseApplicationService.submitApplication({
         ...applicationPayload,
-        tenantName: 'Krishna Murthy (Tenant Farmer)',
-        tenantPhone,
+        tenantName: applicationPayload.tenantName || tenantName,
+        tenantPhone: applicationPayload.tenantPhone || tenantPhone,
       });
       showToast('Application & proposed terms submitted to Landowner!');
       setSelectedLandForApply(null);
@@ -612,7 +643,7 @@ export default function TenantFarmer() {
       {/* Header Banner matching Screenshot */}
       <div className="bg-gradient-to-br from-[#1b4332] via-[#2d6a4f] to-[#183b27] text-white p-6 sm:p-8 rounded-3xl shadow-xl shadow-[#183b27]/25 mb-8">
         <span className="inline-block text-[11px] font-black uppercase tracking-wider text-emerald-300 bg-emerald-950/85 px-3 py-1 rounded-full border border-emerald-500/40 mb-2">
-          TENANT FARMER HUB • DEMO 5 WORKFLOW
+          TENANT FARMER HUB
         </span>
         <h1 className="text-2xl sm:text-4xl font-black leading-tight tracking-tight mb-2">
           Farmland Leasing & Fair Tenancy Portal
@@ -653,8 +684,9 @@ export default function TenantFarmer() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {lands.map((land) => {
+            const tenantDigits = String(tenantPhone || '').replace(/\D/g, '').slice(-10);
             const myApp =
-              land.applications?.find((a) => a.tenantPhone === tenantPhone) ||
+              land.applications?.find((a) => tenantDigits && String(a.tenantPhone || '').replace(/\D/g, '').slice(-10) === tenantDigits) ||
               applications.find(
                 (a) => a.listingId === land.id || a.land?.id === land.id
               );

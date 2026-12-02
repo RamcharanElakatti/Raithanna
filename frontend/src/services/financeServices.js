@@ -29,14 +29,16 @@ export async function syncFinanceServices(vendorId = '', phone = '') {
         let extra = {};
         try {
           if (s.extraDataJson) extra = JSON.parse(s.extraDataJson);
-        } catch (e) {}
+        } catch {
+          extra = {};
+        }
         return {
           ...extra,
           ...s,
           id: s.id,
-          serviceName: s.serviceName || s.title || extra.serviceName || 'Finance Scheme',
-          serviceType: s.category || extra.serviceType || 'Crop Insurance',
-          organisationName: extra.organisationName || 'Partner',
+          serviceName: s.serviceName || s.title || extra.serviceName || '',
+          serviceType: s.category || extra.serviceType || '',
+          organisationName: extra.organisationName || s.businessName || '',
           eligibilityInfo: extra.eligibilityInfo || '',
           requiredDocuments: extra.requiredDocuments || '',
           interestOrPremium: extra.interestOrPremium || '',
@@ -51,16 +53,13 @@ export async function syncFinanceServices(vendorId = '', phone = '') {
     }
   } catch (err) {
     console.warn('[FinanceServices] Sync notice:', err.message);
+    throw err;
   }
   return getFinanceServices();
 }
 
 export async function deleteFinanceService(id) {
-  try {
-    await vendorServiceApi.deleteService(id);
-  } catch (err) {
-    console.warn('[FinanceServices] Delete notice:', err.message);
-  }
+  await vendorServiceApi.deleteService(id);
   const services = getFinanceServices();
   const nextServices = services.filter((s) => s.id !== id);
   memoryStore.setItem(FINANCE_SERVICES_STORAGE_KEY, JSON.stringify(nextServices));
@@ -72,36 +71,28 @@ export async function saveFinanceServices(services, vendorId = '', phone = '') {
   if (!Array.isArray(services)) {
     throw new Error('Finance services must be saved as a list.');
   }
-  memoryStore.setItem(FINANCE_SERVICES_STORAGE_KEY, JSON.stringify(services));
-  window.dispatchEvent(new Event(FINANCE_SERVICES_UPDATED_EVENT));
 
-  try {
-    const user = getCurrentUser();
-    const vid = vendorId || (user?.id ? String(user.id) : '');
-    const vphone = phone || user?.mobile || '';
-    const payloadList = services.map((s) => ({
-      ...s,
-      serviceType: 'FINANCE',
-      title: s.serviceName,
-      serviceName: s.serviceName,
-      category: s.serviceType || s.category,
-      price: Number(s.price || s.rate || 0),
-      rate: Number(s.price || s.rate || 0),
-      description: s.description,
-      vendorId: vid,
-      vendorPhone: vphone,
-      contactNumber: vphone,
-      vendorName: user?.fullName || s.businessName || 'Finance Vendor',
-      extraDataJson: JSON.stringify(s),
-    }));
-    const res = await vendorServiceApi.bulkSaveServices('FINANCE', payloadList, vid, vphone);
-    if (res?.data && Array.isArray(res.data)) {
-      memoryStore.setItem(FINANCE_SERVICES_STORAGE_KEY, JSON.stringify(res.data));
-      window.dispatchEvent(new Event(FINANCE_SERVICES_UPDATED_EVENT));
-      return res.data;
-    }
-  } catch (err) {
-    console.warn('[Axios API] Finance services save notice:', err.message);
-  }
-  return services;
+  const user = getCurrentUser();
+  const vid = vendorId || (user?.id ? String(user.id) : '');
+  const vphone = phone || user?.mobile || '';
+  const payloadList = services.map((s) => ({
+    ...s,
+    serviceType: 'FINANCE',
+    title: s.serviceName,
+    serviceName: s.serviceName,
+    category: s.serviceType || s.category,
+    price: Number(s.price || s.rate || 0),
+    rate: Number(s.price || s.rate || 0),
+    description: s.description,
+    vendorId: vid,
+    vendorPhone: vphone,
+    contactNumber: vphone,
+    vendorName: user?.fullName || s.businessName || '',
+    extraDataJson: JSON.stringify(s),
+  }));
+  const res = await vendorServiceApi.bulkSaveServices('FINANCE', payloadList, vid, vphone);
+  const saved = res?.data && Array.isArray(res.data) ? res.data : services;
+  memoryStore.setItem(FINANCE_SERVICES_STORAGE_KEY, JSON.stringify(saved));
+  window.dispatchEvent(new Event(FINANCE_SERVICES_UPDATED_EVENT));
+  return saved;
 }

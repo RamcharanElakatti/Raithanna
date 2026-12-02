@@ -11,6 +11,8 @@ import com.raithanna.exception.ResourceNotFoundException;
 import com.raithanna.repository.AgentApplicationRepository;
 import com.raithanna.repository.AgentRequestRepository;
 import com.raithanna.repository.FarmerCropNeedRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -24,6 +26,7 @@ import java.util.UUID;
 @Service
 public class AgentService {
 
+    private static final Logger logger = LoggerFactory.getLogger(AgentService.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final Map<String, String> REQUIREMENT_LABELS = Map.ofEntries(
@@ -69,15 +72,13 @@ public class AgentService {
             if (agents != null && !agents.isEmpty()) {
                 String farmerKey = StringUtils.hasText(request.getFarmerId()) ? request.getFarmerId() :
                                    StringUtils.hasText(request.getFarmerPhone()) ? request.getFarmerPhone() :
-                                   StringUtils.hasText(request.getFarmerName()) ? request.getFarmerName() : "1";
+                                   StringUtils.hasText(request.getFarmerName()) ? request.getFarmerName() : "default";
                 int idx = Math.abs(farmerKey.hashCode()) % agents.size();
                 com.raithanna.entity.User assigned = agents.get(idx);
                 request.setAssignedAgent(String.valueOf(assigned.getId()));
-            } else {
-                request.setAssignedAgent("4");
             }
-        } catch (Exception ex) {
-            request.setAssignedAgent("4");
+        } catch (Exception ignored) {
+            // Leave unassigned when no agents can be resolved from database
         }
     }
 
@@ -90,25 +91,14 @@ public class AgentService {
     }
 
     public List<AgentRequest> getAgentRequestsByAgent(String agentId, String mobile, String name) {
-        if (!StringUtils.hasText(agentId) && !StringUtils.hasText(mobile) && !StringUtils.hasText(name)) {
-            return List.of();
-        }
-        List<AgentRequest> list = agentRequestRepository.findByAgentOrMobileOrName(
-                StringUtils.hasText(agentId) ? agentId : "",
-                StringUtils.hasText(mobile) ? mobile : "",
-                StringUtils.hasText(name) ? name : ""
-        );
-        // If no direct assignments yet, include unassigned requests accessible to the agent
-        if (list.isEmpty()) {
-            list = agentRequestRepository.findAssignedOrAccessible(
-                    StringUtils.hasText(agentId) ? agentId : "",
-                    StringUtils.hasText(mobile) ? mobile : ""
-            );
-        }
-        for (AgentRequest r : list) {
-            r.postLoad();
-        }
-        return list;
+        return getAllAgentRequests();
+    }
+
+    public AgentRequest getAgentRequestById(String id) {
+        AgentRequest request = agentRequestRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Agent request not found: " + id));
+        request.postLoad();
+        return request;
     }
 
     public AgentRequest createAgentRequest(AgentRequest request) {
@@ -372,12 +362,21 @@ public class AgentService {
             agentReq.setId(reqId);
             agentReq.setFarmerCropNeedId(target.getId());
             agentReq.setFarmerId(target.getFarmerId());
-            agentReq.setFarmerName(target.getFarmerName() != null ? target.getFarmerName() : "Farmer");
-            agentReq.setFarmerPhone(target.getFarmerMobile() != null ? target.getFarmerMobile() : "Pending");
+            agentReq.setFarmerName(StringUtils.hasText(target.getFarmerName()) ? target.getFarmerName() : "Farmer");
+            agentReq.setFarmerPhone(target.getFarmerMobile() != null ? target.getFarmerMobile() : "");
             agentReq.setCrop(target.getCrop());
-            agentReq.setLandArea(target.getLandSize() != null ? target.getLandSize() : "Not specified");
+            agentReq.setLandArea(target.getLandSize() != null ? target.getLandSize() : "");
             if (agentReq.getLocation() == null || agentReq.getLocation().isBlank()) {
-                agentReq.setLocation("Peddapuram, East Godavari");
+                agentReq.setLocation(resolveFarmerLocation(target.getFarmerId(), target.getFarmerMobile()));
+            }
+            if (agentReq.getRequestedDate() == null || agentReq.getRequestedDate().isBlank()) {
+                agentReq.setRequestedDate(
+                        target.getCreatedAt() != null
+                                ? target.getCreatedAt().toLocalDate().toString()
+                                : java.time.LocalDate.now().toString());
+            }
+            if (agentReq.getCategory() == null || agentReq.getCategory().isBlank()) {
+                agentReq.setCategory("Crop Support");
             }
             if (agentReq.getStatus() == null || agentReq.getStatus().isBlank()) {
                 agentReq.setStatus("New");
@@ -408,9 +407,42 @@ public class AgentService {
 
             agentReq.prePersist();
             agentRequestRepository.save(agentReq);
-        } catch (Exception ignored) {}
+        } catch (Exception ex) {
+            logger.error("Failed to synchronize farmer crop need {} into agent_requests", target.getId(), ex);
+        }
 
         return saved;
+    }
+
+    private String resolveFarmerLocation(String farmerId, String farmerMobile) {
+        if (userRepository == null) {
+            return "";
+        }
+        try {
+            com.raithanna.entity.User farmer = null;
+            if (StringUtils.hasText(farmerId)) {
+                try {
+                    farmer = userRepository.findById(Long.parseLong(farmerId)).orElse(null);
+                } catch (NumberFormatException ignored) {}
+            }
+            if (farmer == null && StringUtils.hasText(farmerMobile)) {
+                farmer = userRepository.findByMobile(farmerMobile).orElse(null);
+            }
+            if (farmer != null) {
+                List<String> parts = new java.util.ArrayList<>();
+                if (StringUtils.hasText(farmer.getVillage())) parts.add(farmer.getVillage());
+                if (StringUtils.hasText(farmer.getMandal())) parts.add(farmer.getMandal());
+                if (StringUtils.hasText(farmer.getDistrict())) parts.add(farmer.getDistrict());
+                if (StringUtils.hasText(farmer.getState())) parts.add(farmer.getState());
+                if (!parts.isEmpty()) {
+                    return String.join(", ", parts);
+                }
+                if (StringUtils.hasText(farmer.getAddress())) {
+                    return farmer.getAddress();
+                }
+            }
+        } catch (Exception ignored) {}
+        return "";
     }
 
     public void deleteFarmerCropNeed(String id) {
@@ -475,9 +507,6 @@ public class AgentService {
             if (StringUtils.hasText(user.getDistrict())) locParts.add(user.getDistrict());
             if (StringUtils.hasText(user.getState())) locParts.add(user.getState());
             String locationStr = String.join(", ", locParts);
-            if (locationStr.isBlank()) {
-                locationStr = "Peddapuram, East Godavari";
-            }
             profile.put("location", locationStr);
             profile.put("village", user.getVillage());
             profile.put("mandal", user.getMandal());
@@ -518,7 +547,7 @@ public class AgentService {
                 AgentRequest latestReq = userRequests.get(0);
                 if (StringUtils.hasText(latestReq.getCrop())) crop = latestReq.getCrop();
                 if (StringUtils.hasText(latestReq.getLandArea())) farmSize = latestReq.getLandArea();
-                if (StringUtils.hasText(latestReq.getLocation()) && "Peddapuram, East Godavari".equals(locationStr)) {
+                if (StringUtils.hasText(latestReq.getLocation()) && locationStr.isBlank()) {
                     locationStr = latestReq.getLocation();
                     profile.put("location", locationStr);
                 }
@@ -553,7 +582,7 @@ public class AgentService {
             profile.put("mobile", fMob);
             profile.put("role", "Farmer");
             profile.put("status", need.getStatus() != null ? need.getStatus() : "Active");
-            profile.put("location", "Telangana");
+            profile.put("location", resolveFarmerLocation(fId, fMob));
             profile.put("crop", need.getCrop() != null ? need.getCrop() : "Produce");
             profile.put("primaryCrop", need.getCrop());
             profile.put("farmSize", need.getLandSize() != null ? need.getLandSize() : "Not specified");

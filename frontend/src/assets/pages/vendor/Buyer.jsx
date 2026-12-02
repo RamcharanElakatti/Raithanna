@@ -1,5 +1,4 @@
 import { buyerOrderApi, notificationMessageApi, userApi } from '../../../services/api.js';
-import { memoryStore } from '../../../services/dataStore.js';
 import { getCurrentUser, setCurrentUser, initAuthSession, AUTH_CHANGE_EVENT } from '../../../services/authSession.js';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -7,15 +6,11 @@ import {
   Search, ShoppingBasket, Wheat, X
 } from 'lucide-react';
 import {
-  BUSINESS_CROP_LISTINGS_STORAGE_KEY,
   BUSINESS_LISTING_UPDATED_EVENT,
   getBusinessListings,
   syncBusinessListingsFromBackend,
 } from '../../../services/businessListings.js';
 
-const LISTINGS_KEY = 'raithanna_farmer_crop_listings';
-const DEMO_ORDERS_KEY = 'raithanna_buyer_demo_orders';
-const USER_KEY = 'raithannaUser';
 const CATEGORIES = ['All Produce', 'Fruits', 'Vegetables', 'Grains & Pulses', 'Other'];
 const MARKET_IMAGE = 'https://images.pexels.com/photos/39013185/pexels-photo-39013185/free-photo-of-bustling-outdoor-tomato-market-scene.jpeg?h=1000&w=1500&fit=crop';
 const MANGO_IMAGE = 'https://images.pexels.com/photos/30741699/pexels-photo-30741699/free-photo-of-vibrant-mango-display-at-a-local-market.jpeg?h=1000&w=1500&fit=crop';
@@ -46,33 +41,19 @@ function StatCard({ title, value, subtitle, icon: Icon, color }) {
   );
 }
 
-const DEMO_LISTINGS = [];
-
 function readListings() {
-  let savedListings = [];
   try {
-    const saved = memoryStore.getItem(LISTINGS_KEY);
-    const parsed = saved ? JSON.parse(saved) : [];
-    savedListings = Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.error('Could not read farmer crop listings.', error);
-  }
-
-  try {
-    const savedIds = new Set(savedListings.map(({ id }) => id));
-    const businessListings = getBusinessListings('crops')
-      .filter((listing) => listing?.id && !savedIds.has(listing.id))
+    return getBusinessListings('crops')
+      .filter((listing) => listing?.id)
       .map((listing) => ({
         ...listing,
         variety: listing.quality || listing.crop,
         unit: listing.quantityUnit === 'quintals' ? 'Quintals' : 'Kg',
         inquiries: Array.isArray(listing.inquiries) ? listing.inquiries : [],
-        isDemo: false,
       }));
-    return [...savedListings, ...businessListings];
   } catch (error) {
     console.error('Could not load crop listings submitted from Sell my crops.', error);
-    return savedListings;
+    return [];
   }
 }
 
@@ -82,17 +63,6 @@ function readUser() {
   } catch (error) {
     console.error('Could not read the buyer account.', error);
     return null;
-  }
-}
-
-function readDemoOrders() {
-  try {
-    const saved = memoryStore.getItem(DEMO_ORDERS_KEY);
-    const parsed = saved ? JSON.parse(saved) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (error) {
-    console.error('Could not read sample produce orders.', error);
-    return [];
   }
 }
 
@@ -132,7 +102,7 @@ function formatOrderDate(value) {
 
 export default function Buyer() {
   const [listings, setListings] = useState(readListings);
-  const [demoOrders, setDemoOrders] = useState(readDemoOrders);
+  const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(readUser);
   const [profileDraft, setProfileDraft] = useState(null);
   const [activeTab, setActiveTab] = useState('marketplace');
@@ -146,12 +116,8 @@ export default function Buyer() {
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
 
   const buyerName = user?.businessName || user?.fullName || user?.name || 'Buyer';
-  const buyerKey = user?.mobile || user?.email || 'guest';
-  const savedListingIds = new Set(listings.map(({ id }) => id));
-  const marketListings = [
-    ...listings,
-    ...DEMO_LISTINGS.filter(({ id }) => !savedListingIds.has(id)),
-  ];
+  const buyerKey = user?.mobile || user?.email || '';
+  const marketListings = listings;
 
   useEffect(() => {
     let active = true;
@@ -169,16 +135,19 @@ export default function Buyer() {
   }, []);
 
   useEffect(() => {
-    syncBusinessListingsFromBackend('crops').then(() => {
-      setListings(readListings());
-    });
+    let active = true;
+    syncBusinessListingsFromBackend('crops')
+      .then(() => {
+        if (active) setListings(readListings());
+      })
+      .catch((err) => console.error('Unable to load crop listings:', err));
 
     const buyerPhone = user?.mobile || '';
     if (buyerPhone) {
       buyerOrderApi.getBuyerOrders(buyerPhone).then((res) => {
-        const orders = res?.data || (Array.isArray(res) ? res : []);
-        if (Array.isArray(orders) && orders.length > 0) {
-          const mapped = orders.map((o) => ({
+        const remoteOrders = res?.data || (Array.isArray(res) ? res : []);
+        if (active && Array.isArray(remoteOrders)) {
+          const mapped = remoteOrders.map((o) => ({
             ...o,
             orderId: o.id,
             buyer: o.buyerName,
@@ -192,34 +161,24 @@ export default function Buyer() {
             orderDate: o.orderDate || '',
             listing: {
               crop: o.cropName,
-              farmerName: 'Farmer',
+              farmerName: o.farmerName || '',
             },
           }));
-          setDemoOrders(mapped);
-          memoryStore.setItem(DEMO_ORDERS_KEY, JSON.stringify(mapped));
+          setOrders(mapped);
         }
-      }).catch((err) => console.warn('Fetch buyer orders notice:', err.message));
+      }).catch((err) => console.error('Unable to load buyer orders:', err));
+    } else {
+      Promise.resolve().then(() => { if (active) setOrders([]); });
     }
+    return () => { active = false; };
   }, [user]);
 
   useEffect(() => {
-    const syncListings = (event) => {
-      if (
-        event.type === BUSINESS_LISTING_UPDATED_EVENT ||
-        event.key === LISTINGS_KEY ||
-        event.key === BUSINESS_CROP_LISTINGS_STORAGE_KEY ||
-        event.key === null
-      ) {
-        setListings(readListings());
-      }
-      if (event.key === DEMO_ORDERS_KEY || event.key === null) {
-        setDemoOrders(readDemoOrders());
-      }
+    const syncListings = () => {
+      setListings(readListings());
     };
-    window.addEventListener('storage', syncListings);
     window.addEventListener(BUSINESS_LISTING_UPDATED_EVENT, syncListings);
     return () => {
-      window.removeEventListener('storage', syncListings);
       window.removeEventListener(BUSINESS_LISTING_UPDATED_EVENT, syncListings);
     };
   }, []);
@@ -243,14 +202,7 @@ export default function Buyer() {
     return matchesCategory && matchesSearch && availableQuantity > 0;
   }), [category, marketListings, search]);
 
-  const myOrders = useMemo(() => [
-    ...listings.flatMap((listing) =>
-    (listing.inquiries || [])
-      .filter((inquiry) => inquiry.orderId && inquiry.buyerKey === buyerKey)
-      .map((inquiry) => ({ ...inquiry, listing }))
-    ),
-    ...demoOrders.filter((order) => order.buyerKey === buyerKey),
-  ], [buyerKey, demoOrders, listings]);
+  const myOrders = useMemo(() => orders, [orders]);
 
   const openOrder = (listing) => {
     setOrderListing(listing);
@@ -258,20 +210,22 @@ export default function Buyer() {
     setOrderDate('');
   };
 
-  const saveProfile = (event) => {
+  const saveProfile = async (event) => {
     event.preventDefault();
-    const updatedUser = { ...user, ...profileDraft };
+    if (!user?.mobile) {
+      setToast('Please sign in before updating your profile.');
+      return;
+    }
     try {
+      const response = await userApi.updateProfile(user.mobile, profileDraft);
+      const updatedUser = response?.data || { ...user, ...profileDraft };
       setCurrentUser(updatedUser);
-      if (user?.mobile) {
-        userApi.updateProfile(user.mobile, profileDraft).catch(err => console.warn('Profile sync:', err));
-      }
       setUser(updatedUser);
       setIsProfileEditorOpen(false);
       setToast('Buyer profile updated.');
     } catch (error) {
       console.error('Could not save the buyer profile.', error);
-      setToast('Unable to save your profile. Please try again.');
+      setToast(error?.message || 'Unable to save your profile. Please try again.');
     }
   };
 
@@ -284,6 +238,10 @@ export default function Buyer() {
       setToast('Enter an order quantity that is available.');
       return;
     }
+    if (!user?.mobile) {
+      setToast('Please sign in with your mobile number before placing an order.');
+      return;
+    }
 
     const orderId = `ORD-${Date.now()}`;
     const order = {
@@ -291,9 +249,9 @@ export default function Buyer() {
       orderId,
       buyer: buyerName,
       buyerName,
-      buyerPhone: user?.mobile || '9876543210',
+      buyerPhone: user.mobile,
       buyerKey,
-      phone: user?.mobile || '',
+      phone: user.mobile,
       listingId: orderListing.id,
       cropName: orderListing.crop || orderListing.name || 'Produce',
       totalPrice: quantity * Number(orderListing.price || 0),
@@ -306,26 +264,12 @@ export default function Buyer() {
       status: 'Pending',
       createdAt: new Date().toISOString(),
     };
-    if (orderListing.isDemo) {
-      const demoOrder = { ...order, listing: orderListing };
-      const updatedDemoOrders = [...demoOrders, demoOrder];
-      try {
-        memoryStore.setItem(DEMO_ORDERS_KEY, JSON.stringify(updatedDemoOrders));
-        buyerOrderApi.createOrder(demoOrder).catch(err => console.warn('Demo order sync:', err));
-        setDemoOrders(updatedDemoOrders);
-        setOrderListing(null);
-        setToast(`Sample order ${orderId} saved.`);
-      } catch (error) {
-        console.error('Could not save the sample produce order.', error);
-        setToast('Unable to save the sample order. Please try again.');
-      }
-      return;
-    }
     const farmerRecipientId = orderListing.farmerPhone || orderListing.phone || orderListing.farmerId;
     let farmerNotified = false;
     setIsPlacingOrder(true);
     try {
-      await buyerOrderApi.createOrder({ ...order, listingId: orderListing.id, listing: orderListing });
+      const createdRes = await buyerOrderApi.createOrder({ ...order, listingId: orderListing.id });
+      const createdOrder = createdRes?.data || order;
 
       if (farmerRecipientId) {
         try {
@@ -342,17 +286,24 @@ export default function Buyer() {
         } catch (error) {
           console.error('The order was sent, but the farmer could not be notified.', error);
         }
-      } else {
-        console.warn('The order was sent, but the listing has no farmer account ID or phone for notifications.');
       }
 
-      const updatedListings = listings.map((listing) =>
-        listing.id === orderListing.id
-          ? { ...listing, inquiries: [...(listing.inquiries || []), order] }
-          : listing
+      setOrders((prev) => [
+        {
+          ...createdOrder,
+          orderId: createdOrder.id,
+          offer: order.offer,
+          listing: orderListing,
+        },
+        ...prev,
+      ]);
+      setListings((prev) =>
+        prev.map((listing) =>
+          listing.id === orderListing.id
+            ? { ...listing, inquiries: [...(listing.inquiries || []), createdOrder] }
+            : listing
+        ),
       );
-      memoryStore.setItem(LISTINGS_KEY, JSON.stringify(updatedListings));
-      setListings(updatedListings);
       setOrderListing(null);
       setToast(
         farmerNotified
@@ -493,11 +444,6 @@ export default function Buyer() {
                       <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-emerald-900">
                         {getCategory(listing.crop)}
                       </span>
-                      {listing.isDemo && (
-                        <span className="absolute left-3 top-3 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-900">
-                          Sample
-                        </span>
-                      )}
                     </div>
 
                     <div className="flex flex-1 flex-col p-4">

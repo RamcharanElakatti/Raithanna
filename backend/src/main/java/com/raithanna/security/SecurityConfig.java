@@ -112,7 +112,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/soil-tests/requests/farmer/**")
                     .hasAnyRole("FARMER", "TENANT_FARMER", "LANDOWNER", "SOIL_TESTER", "AGENT", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/soil-tests/requests").hasAnyRole("SOIL_TESTER", "AGENT", "ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/api/soil-tests/requests/*/accept").hasAnyRole("SOIL_TESTER", "ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/soil-tests/requests/*/accept", "/api/soil-tests/requests/*/reject").hasAnyRole("SOIL_TESTER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/soil-tests/reports")
                     .hasAnyRole("FARMER", "TENANT_FARMER", "LANDOWNER", "SOIL_TESTER", "AGENT", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/soil-tests/reports").hasAnyRole("SOIL_TESTER", "ADMIN")
@@ -123,6 +123,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/buyer-orders/**")
                     .hasAnyRole("FARMER", "BUYER", "VENDOR", "ADMIN")
 
+                .requestMatchers(HttpMethod.POST, "/api/farm-visits").permitAll()
+                .requestMatchers("/api/farm-visits/**").authenticated()
                 .requestMatchers("/api/users/**").authenticated()
                 .requestMatchers("/api/notifications/**", "/api/messages/**", "/api/upload").authenticated()
                 .anyRequest().authenticated()

@@ -15,7 +15,7 @@ function readArray(key) {
       return [];
     }
     return parsed;
-  } catch (error) {
+  } catch {
     return [];
   }
 }
@@ -29,7 +29,7 @@ function readStatusOverrides() {
       return {};
     }
     return parsed;
-  } catch (error) {
+  } catch {
     return {};
   }
 }
@@ -130,10 +130,14 @@ export function saveVendorRegistration(user) {
   memoryStore.setItem(VENDOR_PROFILES_KEY, JSON.stringify(nextProfiles));
 }
 
-export function updateAgentVendorStatus(profile, status) {
+export async function updateAgentVendorStatus(profile, status) {
   const allowedStatuses = ['Active', 'Rejected', 'Blocked'];
   if (!allowedStatuses.includes(status)) {
     throw new Error(`Unsupported vendor status: ${status}`);
+  }
+
+  if (profile.userId) {
+    await userApi.updateVendorStatus(profile.userId, status);
   }
 
   const profiles = readArray(VENDOR_PROFILES_KEY);
@@ -143,28 +147,18 @@ export function updateAgentVendorStatus(profile, status) {
     : [...profiles, { ...profile, status }];
   const statuses = readStatusOverrides();
 
-  try {
-    memoryStore.setItem(VENDOR_PROFILES_KEY, JSON.stringify(nextProfiles));
-    memoryStore.setItem(
-      VENDOR_STATUSES_KEY,
-      JSON.stringify({ ...statuses, [profile.id]: status }),
-    );
+  memoryStore.setItem(VENDOR_PROFILES_KEY, JSON.stringify(nextProfiles));
+  memoryStore.setItem(
+    VENDOR_STATUSES_KEY,
+    JSON.stringify({ ...statuses, [profile.id]: status }),
+  );
 
-    const currentUser = getCurrentUser();
-    if (
-      currentUser?.role === 'Vendor' &&
-      profile.id === createVendorRegistration(currentUser).id
-    ) {
-      setCurrentUser({ ...currentUser, vendorApprovalStatus: status });
-    }
-    window.dispatchEvent(new Event(VENDOR_PROFILES_UPDATED_EVENT));
-
-    if (profile.userId) {
-      userApi.updateVendorStatus(profile.userId, status).catch(err => {
-        console.warn('[Axios API] Vendor status update notice:', err.message);
-      });
-    }
-  } catch (error) {
-    console.error('Could not save the vendor approval status.', error);
+  const currentUser = getCurrentUser();
+  if (
+    currentUser?.role === 'Vendor' &&
+    profile.id === createVendorRegistration(currentUser).id
+  ) {
+    setCurrentUser({ ...currentUser, vendorApprovalStatus: status });
   }
+  window.dispatchEvent(new Event(VENDOR_PROFILES_UPDATED_EVENT));
 }

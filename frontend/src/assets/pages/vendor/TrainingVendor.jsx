@@ -226,16 +226,15 @@ export function TrainingVendor({ user, vendorProfile, requests = [], onUpdateReq
         extraDataJson: JSON.stringify(payload),
       };
 
-      if (editingItem?.id) {
-        await vendorServiceApi.updateService(editingItem.id, backendPayload).catch((e) => console.warn('Training update notice:', e));
-      } else {
-        await vendorServiceApi.createService(backendPayload).catch((e) => console.warn('Training create notice:', e));
-      }
+      const apiRes = editingItem?.id
+        ? await vendorServiceApi.updateService(editingItem.id, backendPayload)
+        : await vendorServiceApi.createService(backendPayload);
+      const savedBackend = apiRes?.data || backendPayload;
 
       const savedServices = readSavedTrainingServices(localServicesKey);
       const updatedItem = {
         ...payload,
-        ...backendPayload,
+        ...savedBackend,
       };
       const updatedServices = editingItem
         ? savedServices.map((service) => service.id === editingItem.id ? updatedItem : service)
@@ -245,19 +244,19 @@ export function TrainingVendor({ user, vendorProfile, requests = [], onUpdateReq
       setShowModal(false);
       refreshServices();
     } catch (err) {
-      alert('Error saving training session: ' + err.message);
+      alert('Error saving training session: ' + (err?.message || 'Database error'));
     }
   };
 
   const handleDelete = async (id) => {
     if (window.confirm('Delete this training course?')) {
       try {
+        await vendorServiceApi.deleteService(id);
         const updatedServices = readSavedTrainingServices(localServicesKey).filter((service) => service.id !== id);
         memoryStore.setItem(localServicesKey, JSON.stringify(updatedServices));
-        vendorServiceApi.deleteService(id).catch(e => console.warn('Training delete sync:', e));
         setServices(updatedServices);
       } catch (err) {
-        alert('Delete failed: ' + err.message);
+        alert('Delete failed: ' + (err?.message || 'Database error'));
       }
     }
   };
@@ -749,11 +748,12 @@ export default function TrainingVendorPage() {
   };
 
   const updateProfile = async (profile) => {
-    const updatedUser = { ...user, ...profile };
-    setCurrentUser(updatedUser);
-    if (user?.mobile) {
-      userApi.updateProfile(user.mobile, profile).catch(e => console.warn('Profile sync:', e));
+    if (!user?.mobile) {
+      throw new Error('Mobile number is required to save profile changes.');
     }
+    const res = await userApi.updateProfile(user.mobile, profile);
+    const updatedUser = res?.data || { ...user, ...profile };
+    setCurrentUser(updatedUser);
     setUser(updatedUser);
   };
 

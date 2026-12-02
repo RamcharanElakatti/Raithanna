@@ -1,43 +1,19 @@
 import { useEffect, useState } from 'react'
-import { memoryStore } from '../../services/dataStore.js'
-import {
-  FINANCE_SERVICES_STORAGE_KEY,
-  FINANCE_SERVICES_UPDATED_EVENT,
-  getFinanceServices,
-} from '../../services/financeServices.js'
+import { vendorServiceApi } from '../../services/api.js'
+import { FINANCE_SERVICES_UPDATED_EVENT } from '../../services/financeServices.js'
 
-const TRAINING_SERVICES_PREFIX = 'raithanna_training_services_'
 const TRAINING_CATEGORY = 'Training & Consultation'
 const TRAINING_COURSE_IMAGE_URL = 'https://images.openai.com/static-rsc-4/LS55ii2J-BCS69lXVUR7rnZWqEN2sdA1JabLyJZ2k8zDznvYtNyieP70fyumAfYQlBpTK23azuGwW1duxV3ZdNU41WfmrhQOtUueXh1NfX1mprkL0QTffs82yVNF50C4gmZlmWQMYUZqPRa3XnhZ8tQ4-7SgXFbzSTxsPnt2CQRAWmbA4WX63G_nV9a67oH5?purpose=fullsize'
 const TRAINING_COURSE_FALLBACK_IMAGE_URL = 'https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&w=900&q=80'
 
-function readTrainingCourses() {
+function mapVendorRecord(item) {
+  let extra = {}
   try {
-    const trainingKeys = memoryStore.keys().filter((key) =>
-      key.startsWith(TRAINING_SERVICES_PREFIX)
-    )
-
-    return trainingKeys.flatMap((key) => {
-      const savedServices = memoryStore.getItem(key)
-      if (!savedServices) return []
-
-      try {
-        const services = JSON.parse(savedServices)
-        if (!Array.isArray(services)) {
-          throw new Error('Saved training courses are not in a valid format.')
-        }
-        return services
-          .filter((service) => service?.serviceCategory === 'TRAINING' && service.serviceName)
-          .map((service) => ({ ...service, storageKey: key }))
-      } catch (error) {
-        console.error(`Unable to load training courses from ${key}.`, error)
-        return []
-      }
-    })
-  } catch (error) {
-    console.error('Unable to read published training courses.', error)
-    return []
+    if (item?.extraDataJson) extra = JSON.parse(item.extraDataJson)
+  } catch {
+    extra = {}
   }
+  return { ...extra, ...item }
 }
 
 const SCHEMES_DATA = [
@@ -299,47 +275,57 @@ function mapFinanceServiceToScheme(service) {
   }
 }
 
-function readPublishedFinanceSchemes() {
-  try {
-    const schemes = getFinanceServices()
-      .filter((service) => service.serviceCategory === 'FINANCE_INSURANCE' && service.serviceName)
-      .slice()
-      .reverse()
-      .map(mapFinanceServiceToScheme)
-    return { schemes, error: '' }
-  } catch (error) {
-    console.error('Unable to load published finance schemes.', error)
-    return {
-      schemes: [],
-      error: 'Published finance schemes could not be loaded. Check browser storage and refresh.',
-    }
-  }
-}
-
 export function SchemesPage() {
   const [selectedCategory, setSelectedCategory] = useState('All Schemes')
   const [searchQuery, setSearchQuery] = useState('')
   const [activeModalScheme, setActiveModalScheme] = useState(null)
-  const [trainingCourses] = useState(readTrainingCourses)
-  const [publishedFinanceState, setPublishedFinanceState] = useState(readPublishedFinanceSchemes)
+  const [trainingCourses, setTrainingCourses] = useState([])
+  const [publishedFinanceState, setPublishedFinanceState] = useState({ schemes: [], error: '' })
 
   useEffect(() => {
-    const refreshPublishedSchemes = (event) => {
-      if (
-        event.type === 'storage' &&
-        event.key !== FINANCE_SERVICES_STORAGE_KEY &&
-        event.key !== null
-      ) {
-        return
+    let active = true
+
+    async function loadVendorPublishedItems() {
+      try {
+        const [financeRes, trainingRes] = await Promise.all([
+          vendorServiceApi.getServices('FINANCE'),
+          vendorServiceApi.getServices('TRAINING'),
+        ])
+        const financeItems = (Array.isArray(financeRes?.data) ? financeRes.data : (Array.isArray(financeRes) ? financeRes : []))
+          .map(mapVendorRecord)
+          .filter((service) => service.serviceName || service.title)
+          .map((service) => mapFinanceServiceToScheme({
+            ...service,
+            serviceName: service.serviceName || service.title,
+            serviceType: service.serviceType || service.category,
+          }))
+        const trainingItems = (Array.isArray(trainingRes?.data) ? trainingRes.data : (Array.isArray(trainingRes) ? trainingRes : []))
+          .map(mapVendorRecord)
+          .filter((service) => service.serviceName || service.title)
+          .map((service) => ({
+            ...service,
+            serviceName: service.serviceName || service.title,
+          }))
+        if (active) {
+          setPublishedFinanceState({ schemes: financeItems, error: '' })
+          setTrainingCourses(trainingItems)
+        }
+      } catch (error) {
+        console.error('Unable to load published schemes and training courses.', error)
+        if (active) {
+          setPublishedFinanceState({
+            schemes: [],
+            error: error?.message || 'Published finance schemes could not be loaded from the server.',
+          })
+        }
       }
-      setPublishedFinanceState(readPublishedFinanceSchemes())
     }
 
-    window.addEventListener(FINANCE_SERVICES_UPDATED_EVENT, refreshPublishedSchemes)
-    window.addEventListener('storage', refreshPublishedSchemes)
+    loadVendorPublishedItems()
+    window.addEventListener(FINANCE_SERVICES_UPDATED_EVENT, loadVendorPublishedItems)
     return () => {
-      window.removeEventListener(FINANCE_SERVICES_UPDATED_EVENT, refreshPublishedSchemes)
-      window.removeEventListener('storage', refreshPublishedSchemes)
+      active = false
+      window.removeEventListener(FINANCE_SERVICES_UPDATED_EVENT, loadVendorPublishedItems)
     }
   }, [])
 

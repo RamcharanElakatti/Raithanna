@@ -1,6 +1,7 @@
 package com.raithanna.controller;
 
 import com.raithanna.dto.AdminDashboardStats;
+import com.raithanna.dto.AdminVendorDetailsDto;
 import com.raithanna.dto.ApiResponse;
 import com.raithanna.entity.AdminSetting;
 import com.raithanna.entity.User;
@@ -27,6 +28,11 @@ public class AdminController {
     @GetMapping("/users")
     public ResponseEntity<ApiResponse<List<User>>> getAllUsers() {
         return ResponseEntity.ok(ApiResponse.success("Users retrieved", userService.getAllUsers()));
+    }
+
+    @GetMapping("/vendors/{id}/details")
+    public ResponseEntity<ApiResponse<AdminVendorDetailsDto>> getVendorDetails(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Vendor details retrieved", adminService.getVendorDetails(id)));
     }
 
     @PatchMapping("/users/{id}/status")

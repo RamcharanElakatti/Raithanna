@@ -29,14 +29,16 @@ export async function syncFencingServices(vendorId = '', phone = '') {
         let extra = {};
         try {
           if (s.extraDataJson) extra = JSON.parse(s.extraDataJson);
-        } catch (e) {}
+        } catch {
+          extra = {};
+        }
         return {
           ...extra,
           ...s,
           id: s.id,
-          serviceName: s.serviceName || s.title || extra.serviceName || 'Fencing Service',
-          fencingType: s.category || extra.fencingType || 'Barbed Wire Fencing',
-          price: s.price ?? s.rate ?? extra.price ?? 48,
+          serviceName: s.serviceName || s.title || extra.serviceName || '',
+          fencingType: s.category || extra.fencingType || '',
+          price: s.price ?? s.rate ?? extra.price ?? 0,
           priceUnit: s.priceUnit || extra.priceUnit || 'Running Ft',
           description: s.description || extra.description || '',
           imageUrl: s.imageUrl || extra.imageUrl || '',
@@ -49,16 +51,13 @@ export async function syncFencingServices(vendorId = '', phone = '') {
     }
   } catch (err) {
     console.warn('[FencingServices] Sync notice:', err.message);
+    throw err;
   }
   return getFencingServices();
 }
 
 export async function deleteFencingService(id) {
-  try {
-    await vendorServiceApi.deleteService(id);
-  } catch (err) {
-    console.warn('[FencingServices] Delete notice:', err.message);
-  }
+  await vendorServiceApi.deleteService(id);
   const services = getFencingServices();
   const nextServices = services.filter((s) => s.id !== id);
   memoryStore.setItem(FENCING_SERVICES_STORAGE_KEY, JSON.stringify(nextServices));
@@ -70,40 +69,32 @@ export async function saveFencingServices(services, vendorId = '', phone = '') {
   if (!Array.isArray(services)) {
     throw new Error('Fencing services must be saved as a list.');
   }
-  memoryStore.setItem(FENCING_SERVICES_STORAGE_KEY, JSON.stringify(services));
+
+  const user = getCurrentUser();
+  const vid = vendorId || (user?.id ? String(user.id) : '');
+  const vphone = phone || user?.mobile || '';
+  const payloadList = services.map((s) => ({
+    ...s,
+    serviceType: 'FENCING',
+    title: s.serviceName,
+    serviceName: s.serviceName,
+    category: s.fencingType || s.category,
+    price: Number(s.price || s.rate || 0),
+    rate: Number(s.price || s.rate || 0),
+    priceUnit: s.priceUnit,
+    unit: s.priceUnit,
+    imageUrl: s.imageUrl,
+    description: s.description,
+    vendorId: vid,
+    vendorPhone: vphone,
+    contactNumber: vphone,
+    vendorName: user?.fullName || s.businessName || '',
+    extraDataJson: JSON.stringify(s),
+  }));
+
+  const res = await vendorServiceApi.bulkSaveServices('FENCING', payloadList, vid, vphone);
+  const saved = res?.data && Array.isArray(res.data) ? res.data : services;
+  memoryStore.setItem(FENCING_SERVICES_STORAGE_KEY, JSON.stringify(saved));
   window.dispatchEvent(new Event(FENCING_SERVICES_UPDATED_EVENT));
-
-  try {
-    const user = getCurrentUser();
-    const vid = vendorId || (user?.id ? String(user.id) : '');
-    const vphone = phone || user?.mobile || '';
-    const payloadList = services.map((s) => ({
-      ...s,
-      serviceType: 'FENCING',
-      title: s.serviceName,
-      serviceName: s.serviceName,
-      category: s.fencingType || s.category,
-      price: Number(s.price || s.rate || 0),
-      rate: Number(s.price || s.rate || 0),
-      priceUnit: s.priceUnit,
-      unit: s.priceUnit,
-      imageUrl: s.imageUrl,
-      description: s.description,
-      vendorId: vid,
-      vendorPhone: vphone,
-      contactNumber: vphone,
-      vendorName: user?.fullName || s.businessName || 'Fencing Vendor',
-      extraDataJson: JSON.stringify(s),
-    }));
-
-    const res = await vendorServiceApi.bulkSaveServices('FENCING', payloadList, vid, vphone);
-    if (res?.data && Array.isArray(res.data)) {
-      memoryStore.setItem(FENCING_SERVICES_STORAGE_KEY, JSON.stringify(res.data));
-      window.dispatchEvent(new Event(FENCING_SERVICES_UPDATED_EVENT));
-      return res.data;
-    }
-  } catch (err) {
-    console.warn('[Axios API] Fencing services save notice:', err.message);
-  }
-  return services;
+  return saved;
 }

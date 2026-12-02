@@ -63,12 +63,12 @@ public class FrontendBridgeController {
             snapshot.put("users", userRepository.findAll());
             snapshot.put("adminSettings", adminSettingRepository.findAll());
         }
-        snapshot.put("lands", landListingRepository.findAll());
-        snapshot.put("crops", businessListingRepository.findByType("crops"));
-        snapshot.put("inventory", businessListingRepository.findByType("inventory"));
-        snapshot.put("valueAddition", businessListingRepository.findByType("valueAddition"));
-        snapshot.put("storageFacilities", businessListingRepository.findByType("storageFacilities"));
-        snapshot.put("projects", businessListingRepository.findByType("projects"));
+        snapshot.put("lands", landListingRepository.findAllByOrderByCreatedAtDesc());
+        snapshot.put("crops", businessListingRepository.findByTypeOrderByCreatedAtDesc("crops"));
+        snapshot.put("inventory", businessListingRepository.findByTypeOrderByCreatedAtDesc("inventory"));
+        snapshot.put("valueAddition", businessListingRepository.findByTypeOrderByCreatedAtDesc("valueAddition"));
+        snapshot.put("storageFacilities", businessListingRepository.findByTypeOrderByCreatedAtDesc("storageFacilities"));
+        snapshot.put("projects", businessListingRepository.findByTypeOrderByCreatedAtDesc("projects"));
         snapshot.put("soilRequests", soilTestRequestRepository.findAll());
         snapshot.put("soilReports", soilTestReportRepository.findAll());
         snapshot.put("cropDiseaseRequests", cropDiseaseRequestRepository.findAll());

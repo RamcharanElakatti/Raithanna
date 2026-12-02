@@ -81,6 +81,17 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success("Vendor status updated", userService.updateVendorApprovalStatus(id, status)));
     }
 
+    @DeleteMapping("/profile")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<Void>> deleteOwnProfile(Authentication authentication) {
+        AuthenticatedUser actor = extractActor(authentication);
+        if (actor.admin()) {
+            throw new ForbiddenException("Admin accounts cannot be deleted via profile endpoint.");
+        }
+        userService.deleteProfile(actor.id());
+        return ResponseEntity.ok(ApiResponse.success("Account deleted", null));
+    }
+
     private AuthenticatedUser extractActor(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof AuthenticatedUser actor)) {
             throw new ForbiddenException("Authentication required.");

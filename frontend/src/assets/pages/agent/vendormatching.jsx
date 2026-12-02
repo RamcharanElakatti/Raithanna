@@ -504,14 +504,12 @@ export default function VendorMatching() {
     const handleFocus = () => loadRequests()
     window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
     window.addEventListener('raithanna-agent-requests-updated', syncRequests)
-    window.addEventListener('storage', syncRequests)
     window.addEventListener('focus', handleFocus)
     return () => {
       active = false
       window.clearInterval(interval)
       window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
       window.removeEventListener('raithanna-agent-requests-updated', syncRequests)
-      window.removeEventListener('storage', syncRequests)
       window.removeEventListener('focus', handleFocus)
     }
   }, [])

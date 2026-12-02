@@ -453,16 +453,15 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
         extraDataJson: JSON.stringify(payload),
       };
 
-      if (editingItem?.id) {
-        await vendorServiceApi.updateService(editingItem.id, backendPayload).catch((e) => console.warn('Update notice:', e));
-      } else {
-        await vendorServiceApi.createService(backendPayload).catch((e) => console.warn('Create notice:', e));
-      }
+      const apiRes = editingItem?.id
+        ? await vendorServiceApi.updateService(editingItem.id, backendPayload)
+        : await vendorServiceApi.createService(backendPayload);
+      const savedBackend = apiRes?.data || backendPayload;
 
       const savedServices = readSavedLabourServices(localServicesKey);
       const updatedItem = {
         ...payload,
-        ...backendPayload,
+        ...savedBackend,
       };
       const updatedServices = editingItem
         ? savedServices.map((service) => service.id === editingItem.id ? updatedItem : service)
@@ -473,21 +472,21 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
       setShowModal(false);
       refreshServices();
     } catch (err) {
-      alert('Error saving labour team: ' + err.message);
+      alert('Error saving labour team: ' + (err?.message || 'Unable to save to database'));
     }
   };
 
   const handleDelete = async (id) => {
     if (window.confirm('Delete this labour listing?')) {
       try {
+        await vendorServiceApi.deleteService(id);
         const updatedServices = readSavedLabourServices(localServicesKey).filter((service) => service.id !== id);
         memoryStore.setItem(localServicesKey, JSON.stringify(updatedServices));
-        vendorServiceApi.deleteService(id).catch(e => console.warn('Labour delete sync:', e));
         window.dispatchEvent(new Event(LABOUR_SERVICES_UPDATED_EVENT));
         setServices(updatedServices);
         setSelectedServiceIds((current) => current.filter((serviceId) => serviceId !== id));
       } catch (err) {
-        alert('Delete failed: ' + err.message);
+        alert('Delete failed: ' + (err?.message || 'Unable to delete from database'));
       }
     }
   };
@@ -510,7 +509,7 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
     ));
   };
 
-  const submitSelectedServices = () => {
+  const submitSelectedServices = async () => {
     const selectedServices = services.filter(
       (service) => selectedServiceIds.includes(service.id) && service.status !== 'Submitted'
     );
@@ -521,13 +520,16 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
       const updatedServices = services.map((service) => (
         selectedIds.has(service.id) ? { ...service, status: 'Submitted' } : service
       ));
-      memoryStore.setItem(localServicesKey, JSON.stringify(updatedServices));
-      vendorServiceApi.bulkSaveServices('LABOUR', updatedServices).catch(e => console.warn('Labour save sync:', e));
+      const vid = user?.id ? String(user.id) : '';
+      const vphone = user?.mobile || '';
+      const res = await vendorServiceApi.bulkSaveServices('LABOUR', updatedServices, vid, vphone);
+      const persisted = Array.isArray(res?.data) ? res.data : updatedServices;
+      memoryStore.setItem(localServicesKey, JSON.stringify(persisted));
       window.dispatchEvent(new Event(LABOUR_SERVICES_UPDATED_EVENT));
       setServices(updatedServices);
       setSelectedServiceIds([]);
     } catch (err) {
-      alert('Error submitting selected labour teams: ' + err.message);
+      alert('Error submitting selected labour teams: ' + (err?.message || 'Database error'));
     }
   };
 
@@ -1453,11 +1455,12 @@ export default function FarmLabourPage() {
   };
 
   const updateProfile = async (profile) => {
-    const updatedUser = { ...user, ...profile };
-    setCurrentUser(updatedUser);
-    if (user?.mobile) {
-      userApi.updateProfile(user.mobile, profile).catch(e => console.warn('Profile sync:', e));
+    if (!user?.mobile) {
+      throw new Error('Mobile number is required to save profile changes.');
     }
+    const res = await userApi.updateProfile(user.mobile, profile);
+    const updatedUser = res?.data || { ...user, ...profile };
+    setCurrentUser(updatedUser);
     setUser(updatedUser);
   };
 

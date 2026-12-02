@@ -44,7 +44,20 @@ public class SoilTestingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Soil test request not found: " + id));
 
         request.setStatus("accepted");
-        request.setTesterId(testerId);
+        if (testerId != null && !testerId.isBlank()) {
+            request.setTesterId(testerId);
+        }
+        return requestRepository.save(request);
+    }
+
+    public SoilTestRequest rejectRequest(String id, String testerId) {
+        SoilTestRequest request = requestRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Soil test request not found: " + id));
+
+        request.setStatus("rejected");
+        if (testerId != null && !testerId.isBlank()) {
+            request.setTesterId(testerId);
+        }
         return requestRepository.save(request);
     }
 
@@ -59,6 +72,13 @@ public class SoilTestingService {
         if (report.getStatus() == null) report.setStatus("Completed");
         if (report.getCreatedAt() == null) report.setCreatedAt(LocalDateTime.now());
 
-        return reportRepository.save(report);
+        SoilTestReport saved = reportRepository.save(report);
+        if (report.getRequestId() != null && !report.getRequestId().isBlank()) {
+            requestRepository.findById(report.getRequestId()).ifPresent(req -> {
+                req.setStatus("completed");
+                requestRepository.save(req);
+            });
+        }
+        return saved;
     }
 }

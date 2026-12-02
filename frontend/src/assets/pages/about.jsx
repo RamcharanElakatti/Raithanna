@@ -32,11 +32,9 @@ export function AboutUsPage() {
       }
     }
 
-    window.addEventListener('storage', syncUser)
     window.addEventListener(AUTH_CHANGE_EVENT, syncUser)
     syncUser()
     return () => {
-      window.removeEventListener('storage', syncUser)
       window.removeEventListener(AUTH_CHANGE_EVENT, syncUser)
     }
   }, [])

@@ -4,7 +4,7 @@ import { getCurrentUser } from './authSession.js';
 
 export const IRRIGATION_SERVICES_STORAGE_KEY = 'raithanna-irrigation-services';
 export const IRRIGATION_SERVICES_UPDATED_EVENT = 'raithanna-irrigation-services-updated';
-export const IRRIGATION_SERVICE_IMAGE_URL = 'https://images.pexels.com/photos/10606633/pexels-photo-10606633.jpeg?auto=compress&cs=tinysrgb&w=900';
+export const IRRIGATION_SERVICE_IMAGE_URL = '';
 
 export function getIrrigationServices() {
   const savedServices = memoryStore.getItem(IRRIGATION_SERVICES_STORAGE_KEY);
@@ -30,21 +30,23 @@ export async function syncIrrigationServices(vendorId = '', phone = '') {
         let extra = {};
         try {
           if (s.extraDataJson) extra = JSON.parse(s.extraDataJson);
-        } catch (e) {}
+        } catch {
+          extra = {};
+        }
         return {
           ...extra,
           ...s,
           id: s.id,
-          serviceName: s.serviceName || s.title || extra.serviceName || 'Irrigation Service',
-          serviceType: s.category || extra.serviceType || 'Drip irrigation layout & lateral installation',
+          serviceName: s.serviceName || s.title || extra.serviceName || '',
+          serviceType: s.category || extra.serviceType || '',
           equipmentOffered: extra.equipmentOffered || s.description || '',
-          priceOrQuotation: extra.priceOrQuotation || 'Quotation Basis',
+          priceOrQuotation: extra.priceOrQuotation || '',
           basePrice: s.price ?? s.rate ?? extra.basePrice ?? null,
-          installationCharges: extra.installationCharges ?? 1000,
+          installationCharges: extra.installationCharges ?? null,
           serviceCoverage: extra.serviceCoverage || s.location || '',
-          warrantyPeriod: extra.warrantyPeriod || '2 Years Warranty',
+          warrantyPeriod: extra.warrantyPeriod || '',
           description: s.description || extra.description || '',
-          imageUrl: s.imageUrl || extra.imageUrl || IRRIGATION_SERVICE_IMAGE_URL,
+          imageUrl: s.imageUrl || extra.imageUrl || '',
           vendorProfileId: s.vendorId || vendorId,
           status: s.status || extra.status || 'Draft',
         };
@@ -55,16 +57,13 @@ export async function syncIrrigationServices(vendorId = '', phone = '') {
     }
   } catch (err) {
     console.warn('[IrrigationServices] Sync notice:', err.message);
+    throw err;
   }
   return getIrrigationServices();
 }
 
 export async function deleteIrrigationService(id) {
-  try {
-    await vendorServiceApi.deleteService(id);
-  } catch (err) {
-    console.warn('[IrrigationServices] Delete notice:', err.message);
-  }
+  await vendorServiceApi.deleteService(id);
   const services = getIrrigationServices();
   const nextServices = services.filter((s) => s.id !== id);
   memoryStore.setItem(IRRIGATION_SERVICES_STORAGE_KEY, JSON.stringify(nextServices));
@@ -77,39 +76,30 @@ export async function saveIrrigationServices(services, vendorId = '', phone = ''
     throw new Error('Irrigation services must be saved as a list.');
   }
 
-  memoryStore.setItem(IRRIGATION_SERVICES_STORAGE_KEY, JSON.stringify(services));
+  const user = getCurrentUser();
+  const vid = vendorId || (user?.id ? String(user.id) : '');
+  const vphone = phone || user?.mobile || '';
+  const payloadList = services.map((s) => ({
+    ...s,
+    serviceType: 'IRRIGATION',
+    title: s.serviceName,
+    serviceName: s.serviceName,
+    category: s.serviceType || s.category,
+    price: Number(s.basePrice || s.price || s.rate || 0),
+    rate: Number(s.basePrice || s.price || s.rate || 0),
+    priceUnit: s.priceUnit || 'Project',
+    unit: s.priceUnit || 'Project',
+    imageUrl: s.imageUrl || '',
+    description: s.description,
+    vendorId: vid,
+    vendorPhone: vphone,
+    contactNumber: vphone,
+    vendorName: user?.fullName || s.businessName || '',
+    extraDataJson: JSON.stringify(s),
+  }));
+  const res = await vendorServiceApi.bulkSaveServices('IRRIGATION', payloadList, vid, vphone);
+  const saved = res?.data && Array.isArray(res.data) ? res.data : services;
+  memoryStore.setItem(IRRIGATION_SERVICES_STORAGE_KEY, JSON.stringify(saved));
   window.dispatchEvent(new Event(IRRIGATION_SERVICES_UPDATED_EVENT));
-
-  try {
-    const user = getCurrentUser();
-    const vid = vendorId || (user?.id ? String(user.id) : '');
-    const vphone = phone || user?.mobile || '';
-    const payloadList = services.map((s) => ({
-      ...s,
-      serviceType: 'IRRIGATION',
-      title: s.serviceName,
-      serviceName: s.serviceName,
-      category: s.serviceType || s.category,
-      price: Number(s.basePrice || s.price || s.rate || 0),
-      rate: Number(s.basePrice || s.price || s.rate || 0),
-      priceUnit: s.priceUnit || 'Project',
-      unit: s.priceUnit || 'Project',
-      imageUrl: s.imageUrl || IRRIGATION_SERVICE_IMAGE_URL,
-      description: s.description,
-      vendorId: vid,
-      vendorPhone: vphone,
-      contactNumber: vphone,
-      vendorName: user?.fullName || s.businessName || 'Irrigation Vendor',
-      extraDataJson: JSON.stringify(s),
-    }));
-    const res = await vendorServiceApi.bulkSaveServices('IRRIGATION', payloadList, vid, vphone);
-    if (res?.data && Array.isArray(res.data)) {
-      memoryStore.setItem(IRRIGATION_SERVICES_STORAGE_KEY, JSON.stringify(res.data));
-      window.dispatchEvent(new Event(IRRIGATION_SERVICES_UPDATED_EVENT));
-      return res.data;
-    }
-  } catch (err) {
-    console.warn('[Axios API] Irrigation services save notice:', err.message);
-  }
-  return services;
+  return saved;
 }

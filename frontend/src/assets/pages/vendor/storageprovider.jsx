@@ -5,13 +5,12 @@ import { getCurrentUser, setCurrentUser, initAuthSession, AUTH_CHANGE_EVENT } fr
 import { getNotificationUserKeys, isNotificationForUser } from '../../../services/notificationRecipients.js';
 import {
   Warehouse, Plus, Edit, Trash2, CheckCircle2, Clock, ShoppingCart, Scale, FileText,
-  MapPin, ShieldCheck, Zap, Award, Calendar, Eye, Sprout, Maximize2, Check, X, Upload
+  MapPin, ShieldCheck, Zap, Award, Calendar, Eye, Sprout, Maximize2, Check, X
 } from 'lucide-react';
 const STORAGE_HERO_IMAGE = 'https://images.pexels.com/photos/39432831/pexels-photo-39432831/free-photo-of-industrial-warehouse-storage-racks-in-burlington.jpeg?auto=compress&cs=tinysrgb&w=1200';
 const MARKET_IMAGE = 'https://images.pexels.com/photos/32027591/pexels-photo-32027591/free-photo-of-fresh-green-garlic-at-a-local-market-stand.jpeg?auto=compress&cs=tinysrgb&w=900';
 const STORAGE_SERVICES_KEY = 'raithanna-storage-market-services';
 const STORAGE_SERVICES_UPDATED_EVENT = 'raithanna-storage-market-services-updated';
-const USER_STORAGE_KEY = 'raithannaUser';
 const STORAGE_WEIGHT_UNITS = ['Per Kg', 'Per Bag', 'Per Quintal', 'Per Metric Ton'];
 const STORAGE_RENTAL_DURATIONS = ['Per Day', 'Per Week', 'Per Month', 'Per Season', 'Per Year'];
 
@@ -108,58 +107,52 @@ function readStorageServices() {
   }
 }
 
-function saveStorageServices(services) {
+function setCachedStorageServices(services) {
   memoryStore.setItem(STORAGE_SERVICES_KEY, JSON.stringify(services));
-  vendorServiceApi.bulkSaveServices('STORAGE', services).catch(e => console.warn('Storage sync:', e));
   window.dispatchEvent(new Event(STORAGE_SERVICES_UPDATED_EVENT));
 }
 
 const storageServiceStore = {
   async getServices(vendorProfileId, phone = '') {
-    try {
-      const user = getCurrentUser();
-      const vid = user?.id ? String(user.id) : (vendorProfileId || '');
-      const vphone = phone || user?.mobile || '';
-      const res = await vendorServiceApi.getMyServices(vid, vphone, 'STORAGE');
-      const items = res?.data || (Array.isArray(res) ? res : []);
-      if (Array.isArray(items)) {
-        const mapped = items.map((s) => {
-          let extra = {};
-          try {
-            if (s.extraDataJson) extra = JSON.parse(s.extraDataJson);
-          } catch (e) {}
-          return {
-            ...extra,
-            ...s,
-            id: s.id,
-            serviceName: s.serviceName || s.title || extra.serviceName || 'Cold Storage Facility',
-            serviceType: s.category || extra.serviceType || 'Cold Storage',
-            storageCapacity: s.capacity || extra.storageCapacity || '5000 MT',
-            availableCapacity: extra.availableCapacity || 'Available',
-            storageType: s.subCategory || extra.storageType || 'Cold Storage (0-4°C)',
-            rentalPrice: s.price ?? s.rate ?? extra.rentalPrice ?? 42,
-            basePrice: s.price ?? s.rate ?? extra.basePrice ?? 42,
-            weightUnit: s.unit || extra.weightUnit || 'Per Bag',
-            rentalDuration: s.priceUnit || extra.rentalDuration || 'Per Month',
-            priceOrQuotation: extra.priceOrQuotation || (s.price ? `₹${s.price} / ${s.unit || 'Per Bag'} / ${s.priceUnit || 'Per Month'}` : 'Contact for pricing'),
-            buyerTargetCrops: extra.buyerTargetCrops || '',
-            buyerTargetQuantity: extra.buyerTargetQuantity || '',
-            buyerPriceOffered: extra.buyerPriceOffered || '',
-            buyerQualityRequirements: extra.buyerQualityRequirements || '',
-            description: s.description || extra.description || '',
-            imageUrl: s.imageUrl || extra.imageUrl || '',
-            vendorProfileId: s.vendorId || vendorProfileId,
-            submissionStatus: s.status || 'Active',
-          };
-        });
-        memoryStore.setItem(STORAGE_SERVICES_KEY, JSON.stringify(mapped));
-        window.dispatchEvent(new Event(STORAGE_SERVICES_UPDATED_EVENT));
-        return mapped;
+    const user = getCurrentUser();
+    const vid = user?.id ? String(user.id) : (vendorProfileId || '');
+    const vphone = phone || user?.mobile || '';
+    const res = await vendorServiceApi.getMyServices(vid, vphone, 'STORAGE');
+    const items = res?.data || (Array.isArray(res) ? res : []);
+    if (!Array.isArray(items)) return [];
+    const mapped = items.map((s) => {
+      let extra = {};
+      try {
+        if (s.extraDataJson) extra = JSON.parse(s.extraDataJson);
+      } catch {
+        extra = {};
       }
-    } catch (e) {
-      console.warn('Backend storage services fetch notice:', e.message);
-    }
-    return readStorageServices().filter((service) => !vendorProfileId || service.vendorProfileId === vendorProfileId || String(service.vendorId) === String(vendorProfileId));
+      return {
+        ...extra,
+        ...s,
+        id: s.id,
+        serviceName: s.serviceName || s.title || extra.serviceName || '',
+        serviceType: s.category || extra.serviceType || 'Cold Storage',
+        storageCapacity: s.capacity || extra.storageCapacity || '',
+        availableCapacity: extra.availableCapacity || '',
+        storageType: s.subCategory || extra.storageType || '',
+        rentalPrice: s.price ?? s.rate ?? extra.rentalPrice ?? '',
+        basePrice: s.price ?? s.rate ?? extra.basePrice ?? '',
+        weightUnit: s.unit || extra.weightUnit || 'Per Bag',
+        rentalDuration: s.priceUnit || extra.rentalDuration || 'Per Month',
+        priceOrQuotation: extra.priceOrQuotation || (s.price ? `₹${s.price} / ${s.unit || 'Per Bag'} / ${s.priceUnit || 'Per Month'}` : 'Contact for pricing'),
+        buyerTargetCrops: extra.buyerTargetCrops || '',
+        buyerTargetQuantity: extra.buyerTargetQuantity || '',
+        buyerPriceOffered: extra.buyerPriceOffered || '',
+        buyerQualityRequirements: extra.buyerQualityRequirements || '',
+        description: s.description || extra.description || '',
+        imageUrl: s.imageUrl || extra.imageUrl || '',
+        vendorProfileId: s.vendorId || vendorProfileId,
+        submissionStatus: s.status || 'Active',
+      };
+    });
+    setCachedStorageServices(mapped);
+    return mapped;
   },
   async addService(service) {
     const user = getCurrentUser();
@@ -183,21 +176,14 @@ const storageServiceStore = {
       vendorId: vid,
       vendorPhone: vphone,
       contactNumber: vphone,
-      vendorName: user?.fullName || service.businessName || 'Storage Vendor',
+      vendorName: user?.fullName || service.businessName || '',
       location: service.location || '',
       extraDataJson: JSON.stringify(service),
     };
-    try {
-      const res = await vendorServiceApi.createService(newService);
-      if (res?.data) {
-        saveStorageServices([...readStorageServices(), res.data]);
-        return res.data;
-      }
-    } catch (e) {
-      console.warn('Backend add storage service notice:', e.message);
-    }
-    saveStorageServices([...readStorageServices(), newService]);
-    return newService;
+    const res = await vendorServiceApi.createService(newService);
+    const saved = res?.data || newService;
+    setCachedStorageServices([...readStorageServices().filter((s) => s.id !== saved.id), saved]);
+    return saved;
   },
   async updateService(id, updates) {
     const user = getCurrentUser();
@@ -224,36 +210,20 @@ const storageServiceStore = {
       status: updates.submissionStatus || updates.status || 'Active',
       extraDataJson: JSON.stringify(updates),
     };
-    try {
-      const res = await vendorServiceApi.updateService(id, payload);
-      if (res?.data) {
-        const services = readStorageServices();
-        const index = services.findIndex((s) => s.id === id);
-        if (index !== -1) {
-          services[index] = { ...services[index], ...res.data };
-          saveStorageServices(services);
-        }
-        return res.data;
-      }
-    } catch (e) {
-      console.warn('Backend update storage service notice:', e.message);
-    }
+    const res = await vendorServiceApi.updateService(id, payload);
+    const saved = res?.data || { ...updates, id };
     const services = readStorageServices();
-    const index = services.findIndex((service) => service.id === id);
-    if (index === -1) throw new Error('Storage listing was not found.');
-    services[index] = { ...services[index], ...updates };
-    saveStorageServices(services);
-    return services[index];
+    const nextServices = services.some((s) => s.id === id)
+      ? services.map((s) => (s.id === id ? { ...s, ...saved } : s))
+      : [...services, saved];
+    setCachedStorageServices(nextServices);
+    return saved;
   },
   async deleteService(id) {
-    try {
-      await vendorServiceApi.deleteService(id);
-    } catch (e) {
-      console.warn('Backend delete storage service notice:', e.message);
-    }
+    await vendorServiceApi.deleteService(id);
     const services = readStorageServices();
     const nextServices = services.filter((service) => service.id !== id);
-    saveStorageServices(nextServices);
+    setCachedStorageServices(nextServices);
   },
 };
 
@@ -1498,11 +1468,12 @@ export default function StorageProviderPage() {
   };
 
   const updateProfile = async (profile) => {
-    const updatedUser = { ...(user || {}), ...profile };
-    setCurrentUser(updatedUser);
-    if (user?.mobile) {
-      userApi.updateProfile(user.mobile, profile).catch((e) => console.warn('Profile sync:', e));
+    if (!user?.mobile) {
+      throw new Error('Mobile number is required to save profile changes.');
     }
+    const res = await userApi.updateProfile(user.mobile, profile);
+    const updatedUser = res?.data || { ...(user || {}), ...profile };
+    setCurrentUser(updatedUser);
     setUser(updatedUser);
   };
 

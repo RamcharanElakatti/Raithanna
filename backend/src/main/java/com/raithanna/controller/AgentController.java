@@ -47,6 +47,11 @@ public class AgentController {
                 agentService.getAgentRequestsByAgent(agentId, null, null)));
     }
 
+    @GetMapping("/requests/{id}")
+    public ResponseEntity<ApiResponse<AgentRequest>> getRequestById(@PathVariable String id) {
+        return ResponseEntity.ok(ApiResponse.success("Agent request retrieved", agentService.getAgentRequestById(id)));
+    }
+
     @PostMapping("/requests")
     public ResponseEntity<ApiResponse<AgentRequest>> createRequest(@RequestBody AgentRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Agent request created", agentService.createAgentRequest(request)));

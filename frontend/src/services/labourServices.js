@@ -37,6 +37,7 @@ export async function syncLabourServices(vendorId = '', phone = '') {
     }
   } catch (err) {
     console.warn('[LabourServices] Sync notice:', err.message);
+    throw err;
   }
   return getLabourServices();
 }
@@ -51,18 +52,9 @@ export async function saveLabourServices(services, vendorId = '', phone = '') {
   const vphone = phone || user?.mobile || '';
   const storageKey = `${LABOUR_SERVICES_STORAGE_PREFIX}${vid || vphone || 'default'}`;
 
-  memoryStore.setItem(storageKey, JSON.stringify(services));
+  const res = await vendorServiceApi.bulkSaveServices('LABOUR', services, vid, vphone);
+  const saved = res?.data && Array.isArray(res.data) ? res.data : services;
+  memoryStore.setItem(storageKey, JSON.stringify(saved));
   window.dispatchEvent(new Event(LABOUR_SERVICES_UPDATED_EVENT));
-
-  try {
-    const res = await vendorServiceApi.bulkSaveServices('LABOUR', services, vid, vphone);
-    if (res?.data && Array.isArray(res.data)) {
-      memoryStore.setItem(storageKey, JSON.stringify(res.data));
-      window.dispatchEvent(new Event(LABOUR_SERVICES_UPDATED_EVENT));
-      return res.data;
-    }
-  } catch (err) {
-    console.warn('[Axios API] Labour services save notice:', err.message);
-  }
-  return services;
+  return saved;
 }

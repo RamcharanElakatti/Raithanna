@@ -470,13 +470,11 @@ export default function Machinery() {
     };
 
     refreshRequests();
-    window.addEventListener("storage", refreshRequests);
     window.addEventListener(MACHINERY_REQUESTS_UPDATED_EVENT, refreshRequests);
     const refreshInterval = window.setInterval(refreshRequests, 5000);
     return () => {
       active = false;
       window.clearInterval(refreshInterval);
-      window.removeEventListener("storage", refreshRequests);
       window.removeEventListener(MACHINERY_REQUESTS_UPDATED_EVENT, refreshRequests);
     };
   }, [user?.id, user?.mobile, user?.phone, user?.role]);
@@ -894,9 +892,9 @@ export default function Machinery() {
         throw new Error("Machinery request was not found.");
       }
 
+      await vendorServiceApi.updateMachineryRequestStatus(requestId, status);
       allRequests[requestIndex] = { ...allRequests[requestIndex], status };
       memoryStore.setItem(MACHINERY_REQUESTS_KEY, JSON.stringify(allRequests));
-      vendorServiceApi.updateMachineryRequestStatus(requestId, status).catch(e => console.warn('Machinery status sync:', e));
       setRequests(allRequests);
       setRequestError("");
       window.dispatchEvent(new Event(MACHINERY_REQUESTS_UPDATED_EVENT));

@@ -1,7 +1,6 @@
 import { soilTestingApi } from '../../../services/api.js';
-import { memoryStore } from '../../../services/dataStore.js';
 import { getCurrentUser } from '../../../services/authSession.js';
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
   ClipboardList,
@@ -13,118 +12,63 @@ import {
 
 /* eslint-disable react-refresh/only-export-components */
 
-const STORAGE_KEY = 'raithanna-soil-reports'
-const REQUESTS_KEY = 'raithanna-soil-requests'
-const ACCEPTED_KEY = 'raithanna-accepted-soil-tests'
 const inputClass = 'mt-1 w-full rounded-md border border-[#d8e0e5] bg-white px-2.5 py-2 text-xs text-[#24352a] outline-none focus:border-green-700 focus:ring-1 focus:ring-green-100'
 
-const initialRequests = []
+function extractList(response) {
+  if (Array.isArray(response?.data)) return response.data
+  return Array.isArray(response) ? response : []
+}
 
-const initialAcceptedTests = []
-
-const initialReports = []
-
-function readList(key, initialValue) {
-  const savedValue = memoryStore.getItem(key)
-  if (!savedValue) return initialValue
-
-  try {
-    const items = JSON.parse(savedValue)
-    if (
-      !Array.isArray(items) ||
-      items.some((item) => !item || typeof item !== 'object' || Array.isArray(item))
-    ) {
-      throw new Error('Saved data must be a list of records.')
-    }
-    return items
-  } catch (error) {
-    throw new Error(`Unable to read ${key}: ${error.message}`, { cause: error })
+function normalizeReport(report) {
+  if (!report || typeof report !== 'object') return report
+  return {
+    ...report,
+    recommendations: report.recommendation ?? report.recommendations ?? '',
+    recommendation: report.recommendation ?? report.recommendations ?? '',
   }
 }
 
-function writeList(key, items) {
-  memoryStore.setItem(key, JSON.stringify(items));
-  if (key === STORAGE_KEY && items.length > 0) {
-    soilTestingApi.createReport(items[0]).catch(err => {
-      console.warn('[Axios API] Report save notice:', err.message);
-    });
-  }
-}
-
-export function getFarmerRequests() {
-  return readList(REQUESTS_KEY, initialRequests)
-}
-
-export function addFarmerRequest(request) {
-  const requests = getFarmerRequests()
-  const existingRequest = request.sourceRequestId
-    ? requests.find(
-        (savedRequest) =>
-          savedRequest.sourceRequestId === request.sourceRequestId,
-      )
-    : null
-
-  if (existingRequest) {
-    return existingRequest
-  }
-
-  const newRequest = {
-    ...request,
+export async function addFarmerRequest(request) {
+  const payload = {
     farmerName: request.farmerName || 'Farmer',
+    farmerPhone: request.farmerPhone || '',
     location: request.location || 'Location not provided',
     crop: request.crop || 'Crop not specified',
-    testType: request.testType || 'Soil Testing',
-    id: `request-${crypto.randomUUID()}`,
+    requestedOn: request.requestedOn || new Date().toISOString().slice(0, 10),
+    status: 'pending',
   }
-  writeList(REQUESTS_KEY, [newRequest, ...requests])
+  const response = await soilTestingApi.createRequest(payload)
+  const created = response?.data || response
   window.dispatchEvent(new Event('raithanna-soil-requests-updated'))
-  return newRequest
+  return created
 }
 
-export function getAcceptedTests() {
-  return readList(ACCEPTED_KEY, initialAcceptedTests)
+export async function acceptFarmerRequest(requestId) {
+  const user = getCurrentUser()
+  const testerId = user?.id ? String(user.id) : ''
+  const response = await soilTestingApi.acceptRequest(requestId, testerId)
+  window.dispatchEvent(new Event('raithanna-soil-requests-updated'))
+  return response?.data || response
 }
 
-export function acceptFarmerRequest(requestId) {
-  const requests = getFarmerRequests()
-  const request = requests.find(({ id }) => id === requestId)
-  if (!request) return
+export async function rejectFarmerRequest(requestId) {
+  const user = getCurrentUser()
+  const testerId = user?.id ? String(user.id) : ''
+  const response = await soilTestingApi.rejectRequest(requestId, testerId)
+  window.dispatchEvent(new Event('raithanna-soil-requests-updated'))
+  return response?.data || response
+}
 
-  const acceptedTests = getAcceptedTests()
-  const acceptedId = `accepted-${request.id}`
-  if (
-    !acceptedTests.some(
-      (test) =>
-        test.id === acceptedId ||
-        (request.sourceRequestId &&
-          test.sourceRequestId === request.sourceRequestId),
-    )
-  ) {
-    writeList(ACCEPTED_KEY, [
-      { ...request, id: acceptedId, status: 'pending' },
-      ...acceptedTests,
-    ])
+export async function saveSoilReport(report) {
+  const payload = {
+    ...report,
+    requestId: report.acceptedTestId || report.requestId || '',
+    recommendation: report.recommendation ?? report.recommendations ?? '',
+    status: 'Completed',
   }
-  writeList(REQUESTS_KEY, requests.filter(({ id }) => id !== requestId))
-}
-
-export function rejectFarmerRequest(requestId) {
-  writeList(REQUESTS_KEY, getFarmerRequests().filter(({ id }) => id !== requestId))
-}
-
-export function getSoilReports() {
-  return readList(STORAGE_KEY, initialReports)
-}
-
-export function saveSoilReport(report) {
-  const id = crypto.randomUUID()
-  writeList(STORAGE_KEY, [{ ...report, id }, ...getSoilReports()])
-  writeList(
-    ACCEPTED_KEY,
-    getAcceptedTests().map((test) =>
-      test.id === report.acceptedTestId ? { ...test, status: 'completed' } : test,
-    ),
-  )
+  const response = await soilTestingApi.createReport(payload)
+  window.dispatchEvent(new Event('raithanna-soil-requests-updated'))
+  return normalizeReport(response?.data || response)
 }
 
 function SoilTesterLayout({ children, embedded = false }) {
@@ -150,22 +94,54 @@ export default function SoilTesterDashboard() {
       return null
     }
   })
-  const [dashboardData, setDashboardData] = useState(loadSoilTesterDashboardData)
+  const [dashboardData, setDashboardData] = useState({
+    requests: [],
+    acceptedTests: [],
+    reports: [],
+    loading: true,
+    error: '',
+  })
   const [activeTab, setActiveTab] = useState('requests')
   const { requests, acceptedTests, reports, error } = dashboardData
-  const pendingTests = acceptedTests.filter((test) => test.status !== 'completed').length
-  const completedTests = acceptedTests.filter((test) => test.status === 'completed').length
+  const pendingRequests = requests.filter((r) => (r.status || 'pending').toLowerCase() === 'pending')
+  const pendingTests = acceptedTests.filter((test) => (test.status || '').toLowerCase() !== 'completed').length
+  const completedTests = acceptedTests.filter((test) => (test.status || '').toLowerCase() === 'completed').length
 
-  function refreshDashboardData() {
-    setDashboardData(loadSoilTesterDashboardData())
-  }
+  const refreshDashboardData = useCallback(async () => {
+    try {
+      const [reqRes, repRes] = await Promise.all([
+        soilTestingApi.getRequests(),
+        soilTestingApi.getReports(),
+      ])
+      const allRequests = extractList(reqRes)
+      const allReports = extractList(repRes).map(normalizeReport)
+      setDashboardData({
+        requests: allRequests.filter((r) => (r.status || 'pending').toLowerCase() === 'pending'),
+        acceptedTests: allRequests.filter((r) => {
+          const st = (r.status || '').toLowerCase()
+          return st === 'accepted' || st === 'completed'
+        }),
+        reports: allReports,
+        loading: false,
+        error: '',
+      })
+    } catch (loadError) {
+      console.error('Unable to load soil tester dashboard data:', loadError)
+      setDashboardData((current) => ({
+        ...current,
+        loading: false,
+        error: loadError?.message || 'Unable to load soil tester dashboard data from database.',
+      }))
+    }
+  }, [])
 
   useEffect(() => {
+    refreshDashboardData()
     window.addEventListener('raithanna-soil-requests-updated', refreshDashboardData)
     return () => {
       window.removeEventListener('raithanna-soil-requests-updated', refreshDashboardData)
     }
-  }, [])
+  }, [refreshDashboardData])
 
   return (
     <div className="flex min-h-screen flex-col justify-between bg-slate-50 font-sans text-gray-800">
@@ -189,7 +165,7 @@ export default function SoilTesterDashboard() {
                 </div>
                 <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-900">
                   <FileText className="h-4 w-4 shrink-0 text-emerald-600" />
-                  <span className="truncate">{requests.length} Farmer Requests</span>
+                  <span className="truncate">{pendingRequests.length} Farmer Requests</span>
                 </div>
                 <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-900">
                   <FlaskConical className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -225,7 +201,7 @@ export default function SoilTesterDashboard() {
 
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-            <SoilTesterStatCard title="Farmer Requests" value={requests.length} subtitle="Requests for testing" icon={FileText} />
+            <SoilTesterStatCard title="Farmer Requests" value={pendingRequests.length} subtitle="Requests for testing" icon={FileText} />
             <SoilTesterStatCard title="Accepted Tests" value={acceptedTests.length} subtitle="Tests in your queue" icon={FlaskConical} />
             <SoilTesterStatCard title="Pending Tests" value={pendingTests} subtitle="Awaiting report entry" icon={FilePlus2} />
             <SoilTesterStatCard title="Completed Tests" value={completedTests} subtitle="Reports completed" icon={CheckCircle2} />
@@ -235,7 +211,7 @@ export default function SoilTesterDashboard() {
           <div className="flex flex-col items-start justify-between gap-3 border-b border-gray-200 pb-3 sm:flex-row sm:items-center">
             <div className="flex flex-wrap gap-2">
               {[
-                { id: 'requests', label: 'Farmer Requests', count: requests.length, icon: FileText },
+                { id: 'requests', label: 'Farmer Requests', count: pendingRequests.length, icon: FileText },
                 { id: 'add-reports', label: 'Add Reports', count: pendingTests, icon: FlaskConical },
                 { id: 'saved-reports', label: 'Saved Reports', count: reports.length, icon: ClipboardList },
               ].map(({ id, label, count, icon: Icon }) => (
@@ -275,25 +251,6 @@ export default function SoilTesterDashboard() {
   )
 }
 
-function loadSoilTesterDashboardData() {
-  try {
-    return {
-      requests: getFarmerRequests(),
-      acceptedTests: getAcceptedTests(),
-      reports: getSoilReports(),
-      error: '',
-    }
-  } catch (error) {
-    console.error('Unable to load soil tester dashboard data:', error)
-    return {
-      requests: [],
-      acceptedTests: [],
-      reports: [],
-      error: `Unable to load soil tester dashboard data: ${error.message}`,
-    }
-  }
-}
-
 function SoilTesterStatCard({ title, value, subtitle, icon: Icon }) {
   return (
     <article className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -310,55 +267,55 @@ function SoilTesterStatCard({ title, value, subtitle, icon: Icon }) {
 }
 
 export function FarmerRequests({ embedded = false, onDataChange }) {
-  const [initialState] = useState(() => {
-    try {
-      return { requests: getFarmerRequests(), error: '' }
-    } catch (loadError) {
-      return {
-        requests: [],
-        error: `Unable to load farmer requests: ${loadError.message}`,
-      }
-    }
-  })
-  const [requests, setRequests] = useState(initialState.requests)
-  const [error, setError] = useState(initialState.error)
+  const [requests, setRequests] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [submittingId, setSubmittingId] = useState('')
+  const [error, setError] = useState('')
 
-  function refreshRequests() {
+  const refreshRequests = useCallback(async () => {
     try {
-      setRequests(getFarmerRequests())
+      const response = await soilTestingApi.getRequests()
+      const allRequests = extractList(response)
+      setRequests(allRequests.filter((r) => (r.status || 'pending').toLowerCase() === 'pending'))
       setError('')
     } catch (loadError) {
-      setError(`Unable to load farmer requests: ${loadError.message}`)
-    }
-  }
-
-  useEffect(() => {
-    window.addEventListener('raithanna-soil-requests-updated', refreshRequests)
-    return () => {
-      window.removeEventListener(
-        'raithanna-soil-requests-updated',
-        refreshRequests,
-      )
+      setError(loadError?.message || 'Unable to load farmer requests from the database.')
+    } finally {
+      setLoading(false)
     }
   }, [])
 
-  function handleAccept(id) {
+  useEffect(() => {
+    Promise.resolve().then(refreshRequests)
+    window.addEventListener('raithanna-soil-requests-updated', refreshRequests)
+    return () => {
+      window.removeEventListener('raithanna-soil-requests-updated', refreshRequests)
+    }
+  }, [refreshRequests])
+
+  async function handleAccept(id) {
+    setSubmittingId(id)
     try {
-      acceptFarmerRequest(id)
-      refreshRequests()
+      await acceptFarmerRequest(id)
+      await refreshRequests()
       onDataChange?.()
     } catch (actionError) {
-      setError(`Unable to accept this request: ${actionError.message}`)
+      setError(actionError?.message || 'Unable to accept this request.')
+    } finally {
+      setSubmittingId('')
     }
   }
 
-  function handleReject(id) {
+  async function handleReject(id) {
+    setSubmittingId(id)
     try {
-      rejectFarmerRequest(id)
-      refreshRequests()
+      await rejectFarmerRequest(id)
+      await refreshRequests()
       onDataChange?.()
     } catch (actionError) {
-      setError(`Unable to reject this request: ${actionError.message}`)
+      setError(actionError?.message || 'Unable to reject this request.')
+    } finally {
+      setSubmittingId('')
     }
   }
 
@@ -376,17 +333,23 @@ export function FarmerRequests({ embedded = false, onDataChange }) {
 
       {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{error}</p>}
 
-      <div className="mt-6 space-y-3">
-        {requests.length ? requests.map((request) => (
-          <article className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e1e9e2] bg-white p-3 shadow-sm sm:gap-4 sm:p-4" key={request.id}>
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#fff0d6] font-bold text-[#835724]">
+      <div className="mt-5 space-y-3">
+        {loading ? (
+          <p className="rounded-xl border border-[#e1e9e2] bg-white p-5 text-sm text-[#627266]">Loading testing requests...</p>
+        ) : requests.length ? requests.map((request) => (
+          <article className="flex flex-wrap items-center gap-4 rounded-xl border border-[#e1e9e2] bg-white p-4 shadow-sm" key={request.id}>
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#eaf6eb] text-lg font-bold text-[#297445]">
               {String(request.farmerName || 'Farmer').split(' ').map((part) => part[0]).slice(0, 2).join('')}
             </span>
-            <div className="min-w-[140px] flex-1">
-              <h2 className="text-sm font-bold text-[#24352a]">{request.farmerName || 'Farmer'}</h2>
-              <p className="mt-1 text-xs font-semibold text-[#475569]">{request.testType || 'Soil Testing'}</p>
-              <p className="mt-1 text-xs text-[#64748b]">⌖ {request.location}</p>
-              <p className="mt-1 text-xs text-[#64748b]">♧ {request.crop}</p>
+            <div className="min-w-[180px] flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-[#24352a]">{request.farmerName}</h2>
+                <span className="rounded-full bg-[#eaf6eb] px-2.5 py-0.5 text-[11px] font-semibold text-[#297445]">
+                  {request.testType || 'Soil Testing'}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#64748b]">⌖ &nbsp;{request.location}</p>
+              <p className="mt-1 text-xs text-[#64748b]">♧ &nbsp;Crop: {request.crop}</p>
               {request.details && <p className="mt-1 text-xs text-[#64748b]">{request.details}</p>}
             </div>
             <div className="min-w-[130px] border-l border-[#e6ece8] pl-3 text-xs text-[#475569]">
@@ -394,10 +357,10 @@ export function FarmerRequests({ embedded = false, onDataChange }) {
               <p className="mt-1">{request.requestedOn || 'Date not provided'}</p>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto">
-              <button className="rounded-md bg-[#16853b] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0d6c2d]" onClick={() => handleAccept(request.id)} type="button">
+              <button className="rounded-md bg-[#16853b] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0d6c2d] disabled:opacity-60" disabled={submittingId === request.id} onClick={() => handleAccept(request.id)} type="button">
                 ✓ Accept
               </button>
-              <button className="rounded-md border border-red-500 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50" onClick={() => handleReject(request.id)} type="button">
+              <button className="rounded-md border border-red-500 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60" disabled={submittingId === request.id} onClick={() => handleReject(request.id)} type="button">
                 × Reject
               </button>
             </div>
@@ -411,49 +374,57 @@ export function FarmerRequests({ embedded = false, onDataChange }) {
 }
 
 export function AddReports({ embedded = false, onDataChange }) {
-  const [initialData] = useState(() => {
-    const data = { tests: [], reports: [], message: '' }
-    try {
-      data.tests = getAcceptedTests()
-    } catch (error) {
-      data.message = `Unable to load accepted tests: ${error.message}`
-    }
-    try {
-      data.reports = getSoilReports()
-    } catch (error) {
-      data.message ||= `Unable to load saved reports: ${error.message}`
-    }
-    return data
-  })
-  const [tests, setTests] = useState(initialData.tests)
-  const [reports, setReports] = useState(initialData.reports)
+  const [tests, setTests] = useState([])
+  const [reports, setReports] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
   const [selectedId, setSelectedId] = useState('')
   const [activeTab, setActiveTab] = useState('pending')
-  const [message, setMessage] = useState(initialData.message)
+  const [message, setMessage] = useState('')
   const [showForm, setShowForm] = useState(true)
 
-  function refreshData() {
+  const refreshData = useCallback(async () => {
     try {
-      setTests(getAcceptedTests())
-      setReports(getSoilReports())
-      setMessage('')
+      const [reqRes, repRes] = await Promise.all([
+        soilTestingApi.getRequests(),
+        soilTestingApi.getReports(),
+      ])
+      const allRequests = extractList(reqRes)
+      setTests(
+        allRequests.filter((r) => {
+          const st = (r.status || '').toLowerCase()
+          return st === 'accepted' || st === 'completed'
+        }),
+      )
+      setReports(extractList(repRes).map(normalizeReport))
     } catch (error) {
-      setMessage(`Unable to refresh testing data: ${error.message}`)
+      setMessage(error?.message || 'Unable to load accepted testing data.')
+    } finally {
+      setLoading(false)
     }
-  }
+  }, [])
 
-  const pendingTests = tests.filter(({ status }) => status !== 'completed')
-  const completedTests = tests.filter(({ status }) => status === 'completed')
+  useEffect(() => {
+    Promise.resolve().then(refreshData)
+    window.addEventListener('raithanna-soil-requests-updated', refreshData)
+    return () => {
+      window.removeEventListener('raithanna-soil-requests-updated', refreshData)
+    }
+  }, [refreshData])
+
+  const pendingTests = tests.filter(({ status }) => (status || '').toLowerCase() !== 'completed')
+  const completedTests = tests.filter(({ status }) => (status || '').toLowerCase() === 'completed')
   const visibleTests = activeTab === 'pending' ? pendingTests : completedTests
   const selectedTest = tests.find(({ id }) => id === selectedId) || pendingTests[0]
 
-  function handleSave(event) {
+  async function handleSave(event) {
     event.preventDefault()
     if (!selectedTest) return
     const formData = new FormData(event.currentTarget)
 
+    setIsSaving(true)
     try {
-      saveSoilReport({
+      await saveSoilReport({
         acceptedTestId: selectedTest.id,
         farmerName: selectedTest.farmerName,
         location: String(selectedTest.location || '').split(',')[0],
@@ -464,16 +435,17 @@ export function AddReports({ embedded = false, onDataChange }) {
         phosphorus: formData.get('phosphorus'),
         potassium: formData.get('potassium'),
         organicCarbon: formData.get('organicCarbon'),
-        findings: `Soil test completed for ${selectedTest.crop}.`,
-        recommendations: formData.get('recommendations').trim(),
+        recommendation: String(formData.get('recommendations') || '').trim(),
       })
-      refreshData()
+      await refreshData()
       onDataChange?.()
       setActiveTab('completed')
       setShowForm(false)
       setMessage('Report saved successfully.')
     } catch (error) {
-      setMessage(`Unable to save the report: ${error.message}`)
+      setMessage(error?.message || 'Unable to save the report.')
+    } finally {
+      setIsSaving(false)
     }
   }
 
@@ -507,7 +479,9 @@ export function AddReports({ embedded = false, onDataChange }) {
         )}
 
       <div className="mt-3 space-y-2">
-        {visibleTests.map((test) => (
+        {loading ? (
+          <p className="rounded-xl border border-[#e1e9e2] bg-white p-4 text-sm text-[#627266]">Loading tests...</p>
+        ) : visibleTests.map((test) => (
           <article className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e1e9e2] bg-white p-3 shadow-sm" key={test.id}>
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff0d6] text-sm font-bold text-[#835724]">
               {String(test.farmerName || 'Farmer').split(' ').map((part) => part[0]).slice(0, 2).join('')}
@@ -518,17 +492,17 @@ export function AddReports({ embedded = false, onDataChange }) {
               <p className="mt-1 text-xs text-[#64748b]">⌖ {test.location}</p>
               <p className="mt-1 text-xs text-[#64748b]">♧ {test.crop}</p>
             </div>
-            <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${test.status === 'completed' ? 'bg-[#e7f5eb] text-[#287140]' : 'bg-[#fff1c7] text-[#8a6710]'}`}>
-              {test.status === 'completed' ? 'Completed' : 'In Progress'}
+            <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${(test.status || '').toLowerCase() === 'completed' ? 'bg-[#e7f5eb] text-[#287140]' : 'bg-[#fff1c7] text-[#8a6710]'}`}>
+              {(test.status || '').toLowerCase() === 'completed' ? 'Completed' : 'In Progress'}
             </span>
-            {test.status !== 'completed' && (
+            {(test.status || '').toLowerCase() !== 'completed' && (
               <button className="rounded-md border border-[#238443] px-3 py-2 text-xs font-semibold text-[#176832] hover:bg-[#f1faf2]" onClick={() => { setSelectedId(test.id); setShowForm(true); setMessage('') }} type="button">
                 {test.testType === 'Water Testing' ? 'View Water Test' : '▣  Add Report'}
               </button>
             )}
           </article>
         ))}
-        {!visibleTests.length && (
+        {!loading && !visibleTests.length && (
           <p className="rounded-xl border border-[#e1e9e2] bg-white p-4 text-sm text-[#627266]">
             {activeTab === 'pending' ? 'No pending accepted tests.' : 'No completed tests yet.'}
           </p>
@@ -569,7 +543,9 @@ export function AddReports({ embedded = false, onDataChange }) {
               <textarea className={`${inputClass} resize-y`} name="recommendations" required rows={2} />
             </label>
             <div className="mt-3 flex justify-end gap-2">
-              <button className="rounded-md border border-[#238443] px-4 py-2 text-xs font-semibold text-[#176832] hover:bg-[#f1faf2]" type="submit">Save Report</button>
+              <button className="rounded-md border border-[#238443] px-4 py-2 text-xs font-semibold text-[#176832] hover:bg-[#f1faf2] disabled:opacity-60" disabled={isSaving} type="submit">
+                {isSaving ? 'Saving...' : 'Save Report'}
+              </button>
               <button className="rounded-md bg-[#087b2d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#066323]" onClick={() => setShowForm(false)} type="button">Done</button>
             </div>
           </form>
@@ -580,20 +556,31 @@ export function AddReports({ embedded = false, onDataChange }) {
 }
 
 export function SaveReports({ embedded = false }) {
-  const [initialReportState] = useState(() => {
-    try {
-      return { reports: getSoilReports(), error: '' }
-    } catch (loadError) {
-      return {
-        reports: [],
-        error: `Unable to load saved reports: ${loadError.message}`,
-      }
-    }
-  })
-  const reports = initialReportState.reports
+  const [reports, setReports] = useState([])
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [selectedReport, setSelectedReport] = useState(null)
-  const error = initialReportState.error
+  const [error, setError] = useState('')
+
+  const refreshReports = useCallback(async () => {
+    try {
+      const response = await soilTestingApi.getReports()
+      setReports(extractList(response).map(normalizeReport))
+      setError('')
+    } catch (loadError) {
+      setError(loadError?.message || 'Unable to load saved reports.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    Promise.resolve().then(refreshReports)
+    window.addEventListener('raithanna-soil-requests-updated', refreshReports)
+    return () => {
+      window.removeEventListener('raithanna-soil-requests-updated', refreshReports)
+    }
+  }, [refreshReports])
 
   const filteredReports = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -616,7 +603,7 @@ export function SaveReports({ embedded = false }) {
       `Nitrogen (kg/ha): ${report.nitrogen}`,
       `Phosphorus (kg/ha): ${report.phosphorus}`,
       `Potassium (kg/ha): ${report.potassium}`,
-      `Recommendations: ${report.recommendations}`,
+      `Recommendations: ${report.recommendation || report.recommendations || ''}`,
     ].join('\n')
     const url = URL.createObjectURL(new Blob([content], { type: 'text/plain' }))
     const link = document.createElement('a')
@@ -658,7 +645,13 @@ export function SaveReports({ embedded = false }) {
             </tr>
           </thead>
           <tbody>
-            {filteredReports.map((report, index) => (
+            {loading ? (
+              <tr>
+                <td className="px-4 py-8 text-center text-sm text-[#64748b]" colSpan="11">
+                  Loading reports...
+                </td>
+              </tr>
+            ) : filteredReports.map((report, index) => (
               <tr className="border-t border-[#edf1ed] text-[#334155]" key={report.id}>
                 <td className="px-3 py-3">{index + 1}</td>
                 <td className="whitespace-nowrap px-3 py-3 font-semibold">{report.farmerName}</td>
@@ -677,7 +670,7 @@ export function SaveReports({ embedded = false }) {
                 </td>
               </tr>
             ))}
-            {!filteredReports.length && (
+            {!loading && !filteredReports.length && (
               <tr>
                 <td className="px-4 py-8 text-center text-sm text-[#64748b]" colSpan="11">
                   {search ? 'No reports match your search.' : 'No saved reports yet.'}
@@ -698,7 +691,7 @@ export function SaveReports({ embedded = false }) {
             <p className="mt-3 text-sm text-[#334155]"><strong>{selectedReport.farmerName}</strong> · {selectedReport.location} · {selectedReport.crop}</p>
             <p className="mt-1 text-xs text-[#64748b]">Test date: {selectedReport.testDate} · pH: {selectedReport.soilPh}</p>
             <p className="mt-4 text-sm font-semibold text-[#334155]">Recommendations</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm text-[#5b6b5f]">{selectedReport.recommendations}</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm text-[#5b6b5f]">{selectedReport.recommendation || selectedReport.recommendations}</p>
           </section>
         </div>
       )}

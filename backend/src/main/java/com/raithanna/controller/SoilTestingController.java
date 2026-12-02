@@ -3,9 +3,11 @@ package com.raithanna.controller;
 import com.raithanna.dto.ApiResponse;
 import com.raithanna.entity.SoilTestReport;
 import com.raithanna.entity.SoilTestRequest;
+import com.raithanna.security.AuthenticatedUser;
 import com.raithanna.service.SoilTestingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -35,9 +37,27 @@ public class SoilTestingController {
     }
 
     @PutMapping("/requests/{id}/accept")
-    public ResponseEntity<ApiResponse<SoilTestRequest>> acceptRequest(@PathVariable String id, @RequestBody(required = false) Map<String, String> body) {
-        String testerId = body != null ? body.getOrDefault("testerId", "tester-1") : "tester-1";
+    public ResponseEntity<ApiResponse<SoilTestRequest>> acceptRequest(
+            @PathVariable String id,
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication authentication) {
+        String testerId = body != null ? body.get("testerId") : null;
+        if ((testerId == null || testerId.isBlank()) && authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser actor) {
+            testerId = String.valueOf(actor.id());
+        }
         return ResponseEntity.ok(ApiResponse.success("Request accepted", soilTestingService.acceptRequest(id, testerId)));
+    }
+
+    @PutMapping("/requests/{id}/reject")
+    public ResponseEntity<ApiResponse<SoilTestRequest>> rejectRequest(
+            @PathVariable String id,
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication authentication) {
+        String testerId = body != null ? body.get("testerId") : null;
+        if ((testerId == null || testerId.isBlank()) && authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser actor) {
+            testerId = String.valueOf(actor.id());
+        }
+        return ResponseEntity.ok(ApiResponse.success("Request rejected", soilTestingService.rejectRequest(id, testerId)));
     }
 
     @GetMapping("/reports")

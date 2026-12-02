@@ -11,6 +11,9 @@ public class SoilTestReport {
     @Column(length = 100)
     private String id;
 
+    @Column(length = 100)
+    private String requestId;
+
     @Column(nullable = false, length = 100)
     private String farmerName;
 
@@ -53,6 +56,9 @@ public class SoilTestReport {
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
+
+    public String getRequestId() { return requestId; }
+    public void setRequestId(String requestId) { this.requestId = requestId; }
 
     public String getFarmerName() { return farmerName; }
     public void setFarmerName(String farmerName) { this.farmerName = farmerName; }

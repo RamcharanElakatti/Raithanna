@@ -76,11 +76,14 @@ const statusStyles = {
 export default function AgentDashboard() {
   const [currentUser, setCurrentUser] = useState(() => getCurrentUser())
   const [requests, setRequests] = useState(() => getAgentRequests(currentUser?.id))
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
+    let active = true
     function loadAgentData(user) {
       const activeUser = user || getCurrentUser()
-      if (activeUser) {
+      if (activeUser && active) {
         setCurrentUser(activeUser)
       }
       const agentId = activeUser?.id ? String(activeUser.id) : ''
@@ -98,18 +101,25 @@ export default function AgentDashboard() {
           } else if (res && Array.isArray(res.data)) {
             data = res.data
           }
-          setRequests(data)
+          if (active) {
+            setRequests(data)
+            setLoadError('')
+            setLoading(false)
+          }
           saveAgentRequestsToStorage(data)
         })
         .catch((err) => {
-          console.warn('Unable to load agent requests from backend', err)
-          setRequests(getAgentRequests(agentId))
+          console.error('Unable to load agent requests from backend', err)
+          if (active) {
+            setLoadError(err?.response?.data?.message || err?.message || 'Unable to load farmer requests from the database.')
+            setLoading(false)
+          }
         })
     }
 
     loadAgentData()
     initAuthSession().then((user) => {
-      if (user) loadAgentData(user)
+      if (user && active) loadAgentData(user)
     })
 
     function handleAuthChange(event) {
@@ -118,23 +128,24 @@ export default function AgentDashboard() {
 
     function syncRequests() {
       const activeUser = getCurrentUser()
-      const fallback = getAgentRequests(activeUser?.id)
-      if (fallback && fallback.length > 0) {
-        setRequests(fallback)
+      const cached = getAgentRequests(activeUser?.id)
+      if (cached && cached.length > 0 && active) {
+        setRequests(cached)
       }
+      loadAgentData()
     }
 
     window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
     window.addEventListener('raithanna-agent-requests-updated', syncRequests)
-    window.addEventListener('storage', syncRequests)
     const interval = setInterval(() => loadAgentData(), 4000)
-    window.addEventListener('focus', () => loadAgentData())
+    const handleFocus = () => loadAgentData()
+    window.addEventListener('focus', handleFocus)
     return () => {
+      active = false
       clearInterval(interval)
       window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
       window.removeEventListener('raithanna-agent-requests-updated', syncRequests)
-      window.removeEventListener('storage', syncRequests)
-      window.removeEventListener('focus', () => loadAgentData())
+      window.removeEventListener('focus', handleFocus)
     }
   }, [])
 
@@ -229,6 +240,12 @@ export default function AgentDashboard() {
             View requests
           </a>
         </header>
+
+        {loadError && (
+          <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700" role="alert">
+            {loadError}
+          </p>
+        )}
 
         <section
           aria-label="Request summary"
@@ -359,7 +376,7 @@ export default function AgentDashboard() {
                     <td className="px-5 py-3 text-right">
                       <a
                         className="font-semibold text-[#267444] hover:underline"
-                        href="/agent/requests"
+                        href={`/agent/requests?requestId=${encodeURIComponent(request.id)}`}
                         aria-label={`View request ${request.id}`}
                       >
                         View
@@ -367,6 +384,13 @@ export default function AgentDashboard() {
                     </td>
                   </tr>
                 ))}
+                {requests.length === 0 && (
+                  <tr>
+                    <td className="px-5 py-8 text-center text-xs text-[#718074]" colSpan={6}>
+                      {loading ? 'Loading farmer requests from database...' : 'No farmer requests submitted yet.'}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

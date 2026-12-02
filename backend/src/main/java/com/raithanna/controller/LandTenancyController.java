@@ -30,8 +30,10 @@ public class LandTenancyController {
     }
 
     @GetMapping("/land-listings/owner/{ownerId}")
-    public ResponseEntity<ApiResponse<List<LandListing>>> getOwnerLands(@PathVariable String ownerId) {
-        return ResponseEntity.ok(ApiResponse.success("Owner lands retrieved", landTenancyService.getOwnerLands(ownerId)));
+    public ResponseEntity<ApiResponse<List<LandListing>>> getOwnerLands(
+            @PathVariable String ownerId,
+            @RequestParam(required = false) String phone) {
+        return ResponseEntity.ok(ApiResponse.success("Owner lands retrieved", landTenancyService.getOwnerLands(ownerId, phone)));
     }
 
     @GetMapping("/land-listings/{id}")

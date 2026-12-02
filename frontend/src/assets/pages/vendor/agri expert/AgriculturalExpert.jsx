@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cropDiseaseApi, userApi } from '../../../../services/api.js';
-import { memoryStore } from '../../../../services/dataStore.js';
 import { getCurrentUser, setCurrentUser } from '../../../../services/authSession.js';
 import {
   Activity, AlertTriangle, CalendarDays, CheckCircle2, ClipboardList,
@@ -9,8 +8,6 @@ import {
 import AgriculturalExpertSidebar from './sidebar.jsx';
 import DiseaseCase, { SentReports } from './diseasecase.jsx';
 import {
-  CROP_DISEASE_REQUESTS_STORAGE_KEY,
-  CROP_DISEASE_REPORTS_STORAGE_KEY,
   CROP_DISEASE_UPDATED_EVENT,
   extractData,
   getCropDiseaseRequests,
@@ -20,8 +17,6 @@ import {
 
 const CROP_HERO_IMAGE = 'https://images.unsplash.com/photo-1625246333195-78d9c38ad449?auto=format&fit=crop&w=1200&q=85';
 const CROP_HERO_FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=85';
-
-const DEMO_CASES = [];
 
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100';
 const MAX_REPORT_FILE_SIZE = 1024 * 1024;
@@ -75,8 +70,7 @@ export default function AgriculturalExpert() {
   const [message, setMessage] = useState('');
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
 
-  const realRequests = dashboardData.requests;
-  const requests = realRequests.length > 0 ? realRequests : DEMO_CASES;
+  const requests = dashboardData.requests;
   const reportedRequestIds = useMemo(
     () => new Set(dashboardData.reports.map((report) => report.requestId)),
     [dashboardData.reports],
@@ -90,20 +84,22 @@ export default function AgriculturalExpert() {
         .some((value) => String(value || '').toLowerCase().includes(query)),
     );
   }, [requests, search]);
-  function saveProfile(event) {
+  async function saveProfile(event) {
     event.preventDefault();
-    const updatedUser = { ...user, ...profileDraft };
+    if (!user?.mobile) {
+      setMessage('Please sign in before updating your profile.');
+      return;
+    }
     try {
+      const response = await userApi.updateProfile(user.mobile, profileDraft);
+      const updatedUser = response?.data || { ...user, ...profileDraft };
       setCurrentUser(updatedUser);
-      if (user?.mobile) {
-        userApi.updateProfile(user.mobile, profileDraft).catch(e => console.warn('Profile sync:', e));
-      }
       setUser(updatedUser);
       setIsProfileEditorOpen(false);
       setMessage('Agricultural expert profile updated.');
     } catch (error) {
       console.error('Unable to save the agricultural expert profile.', error);
-      setMessage('Could not save your profile. Please try again.');
+      setMessage(error?.message || 'Could not save your profile. Please try again.');
     }
   }
 
@@ -113,15 +109,15 @@ export default function AgriculturalExpert() {
         cropDiseaseApi.getRequests(),
         cropDiseaseApi.getReports(),
       ]);
-      const requests = extractData(reqRes, []);
-      const reports = extractData(repRes, []);
-
-      memoryStore.setItem(CROP_DISEASE_REQUESTS_STORAGE_KEY, JSON.stringify(requests));
-      memoryStore.setItem(CROP_DISEASE_REPORTS_STORAGE_KEY, JSON.stringify(reports));
-
-      setDashboardData({ requests, reports, error: '' });
+      const nextRequests = extractData(reqRes, []);
+      const nextReports = extractData(repRes, []);
+      setDashboardData({ requests: nextRequests, reports: nextReports, error: '' });
     } catch (err) {
-      console.warn('Could not fetch expert dashboard data:', err);
+      console.error('Could not fetch expert dashboard data:', err);
+      setDashboardData((current) => ({
+        ...current,
+        error: err?.message || 'Unable to load crop disease requests from the database.',
+      }));
     }
   }, []);
 
@@ -130,23 +126,14 @@ export default function AgriculturalExpert() {
 
     const pollInterval = setInterval(() => {
       fetchLiveDashboardData();
-    }, 3500);
+    }, 5000);
 
-    const refresh = (event) => {
-      if (
-        event?.type === CROP_DISEASE_UPDATED_EVENT
-        || event?.key === CROP_DISEASE_REQUESTS_STORAGE_KEY
-        || event?.key === CROP_DISEASE_REPORTS_STORAGE_KEY
-        || !event
-      ) {
-        setDashboardData(loadDashboardData());
-      }
+    const refresh = () => {
+      fetchLiveDashboardData();
     };
-    window.addEventListener('storage', refresh);
     window.addEventListener(CROP_DISEASE_UPDATED_EVENT, refresh);
     return () => {
       clearInterval(pollInterval);
-      window.removeEventListener('storage', refresh);
       window.removeEventListener(CROP_DISEASE_UPDATED_EVENT, refresh);
     };
   }, [fetchLiveDashboardData]);

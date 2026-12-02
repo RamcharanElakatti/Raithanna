@@ -10,8 +10,6 @@ import {
 } from '../../services/authSession.js'
 import { userApi } from '../../services/api.js'
 
-const USER_STORAGE_KEY = 'raithannaUser'
-
 function getLocation(user) {
   return [user.village, user.mandal, user.district, user.state]
     .filter(Boolean)
@@ -151,23 +149,27 @@ export default function ProfilePage() {
     }
 
     const reader = new FileReader()
-    reader.onload = () => {
+    reader.onload = async () => {
       if (typeof reader.result !== 'string') {
         setMessage('Unable to read that image. Please choose another one.')
         return
       }
 
       try {
-        const updatedUser = { ...user, profileImage: reader.result }
-        setCurrentUser(updatedUser)
-        if (user?.mobile) {
-          userApi.updateProfile(user.mobile, { profileImage: reader.result }).catch(e => console.warn('Photo sync:', e));
+        setIsSavingProfile(true)
+        if (!user?.mobile) {
+          throw new Error('Account mobile number is missing.')
         }
+        const response = await userApi.updateProfile(user.mobile, { profileImage: reader.result })
+        const updatedUser = response?.data || { ...user, profileImage: reader.result }
+        setCurrentUser(updatedUser)
         setUser(updatedUser)
         setMessage('Your profile photo has been updated.')
       } catch (error) {
         console.error('Could not save the profile photo.', error)
-        setMessage('Unable to save the profile photo. Please choose a smaller image.')
+        setMessage(error?.message || 'Unable to save the profile photo. Please choose a smaller image.')
+      } finally {
+        setIsSavingProfile(false)
       }
     }
     reader.onerror = () => {
@@ -426,11 +428,23 @@ export default function ProfilePage() {
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <button
-                className="rounded-lg bg-[#a12d2d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#842323] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
-                onClick={() => endSession('/register')}
+                className="rounded-lg bg-[#a12d2d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#842323] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:opacity-60"
+                disabled={isSavingProfile}
+                onClick={async () => {
+                  try {
+                    setIsSavingProfile(true)
+                    await userApi.deleteOwnProfile()
+                    endSession('/register')
+                  } catch (error) {
+                    console.error('Could not delete account.', error)
+                    setMessage(error?.message || 'Unable to delete your account right now. Please try again.')
+                  } finally {
+                    setIsSavingProfile(false)
+                  }
+                }}
                 type="button"
               >
-                Confirm delete
+                {isSavingProfile ? 'Deleting...' : 'Confirm delete'}
               </button>
               <button
                 className="rounded-lg border border-[#d7b4b4] bg-white px-4 py-2 text-sm font-semibold text-[#704343] transition hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"

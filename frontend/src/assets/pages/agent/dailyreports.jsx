@@ -36,7 +36,7 @@ function readDailyUpdates() {
       return []
     }
     return normalizeDailyUpdates(updates)
-  } catch (e) {
+  } catch {
     return []
   }
 }
@@ -158,18 +158,6 @@ export default function DailyReports() {
     }
 
     try {
-      memoryStore.setItem(
-        DAILY_UPDATES_KEY,
-        JSON.stringify([...readDailyUpdates(), update]),
-      )
-      window.dispatchEvent(new Event('raithanna-agri-daily-update'))
-    } catch (saveError) {
-      console.error('Unable to save the daily update.', saveError)
-      setError('Could not save this update. Please try again.')
-      return
-    }
-
-    try {
       const currentUser = getCurrentUser()
       const response = await dailyUpdateApi.createUpdate(
         createDailyUpdatePayload(
@@ -182,15 +170,13 @@ export default function DailyReports() {
       }
 
       const savedUpdate = normalizeDailyUpdate(response.data)
-      const savedUpdates = readDailyUpdates().map((item) =>
-        item.id === update.id ? savedUpdate : item,
-      )
+      const savedUpdates = [...readDailyUpdates().filter((item) => item.id !== savedUpdate.id), savedUpdate]
       memoryStore.setItem(DAILY_UPDATES_KEY, JSON.stringify(savedUpdates))
       window.dispatchEvent(new Event('raithanna-agri-daily-update'))
       setFeedback('Daily update saved successfully.')
     } catch (saveError) {
       console.error('Unable to save the daily update to the server.', saveError)
-      setError('The update is visible for this session, but could not be saved to the server.')
+      setError(saveError?.message || 'Could not save this update to the database. Please try again.')
     }
   }
 

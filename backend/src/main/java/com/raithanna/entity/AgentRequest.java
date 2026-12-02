@@ -198,8 +198,8 @@ public class AgentRequest {
         if (status == null || status.isBlank()) {
             status = "New";
         }
-        if (location == null || location.isBlank()) {
-            location = "Pending";
+        if (location == null) {
+            location = "";
         }
         if (createdAt == null) {
             createdAt = LocalDateTime.now();

@@ -11,11 +11,13 @@ import {
   Warehouse,
 } from 'lucide-react'
 import machineryImage from '../../images/Agricultural Machinery.png'
-import { getCurrentUser } from '../../../services/authSession.js'
+import { resolveUploadedFileUrl } from '../../../services/api.js'
+import { AUTH_CHANGE_EVENT, getCurrentUser, initAuthSession } from '../../../services/authSession.js'
 import {
   BUSINESS_LISTING_UPDATED_EVENT,
   addBusinessListing,
   getBusinessListings,
+  syncBusinessListingsFromBackend,
 } from '../../../services/businessListings.js'
 
 const fieldClass =
@@ -194,7 +196,7 @@ function InventoryListingCard({ listing, expanded, onToggle, cardRef }) {
             <img
               alt={`${listing.name || listing.type} ${isSapling ? 'saplings' : 'equipment'}`}
               className="h-40 w-full bg-[#f3f7f3] object-cover sm:h-48"
-              src={listing.image || machineryImage}
+              src={resolveUploadedFileUrl(listing.image || listing.imageUrl) || machineryImage}
             />
             <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-[#167333]">
               {listing.category}
@@ -440,19 +442,9 @@ export default function FarmerEquipmentRentals({ initialService = 'Machinery' })
   }, [currentServiceListings, shouldScrollToListing])
 
   useEffect(() => {
-    function syncSavedListings(event) {
-      if (
-        event.type === 'storage'
-        && ![
-          'raithanna-business-inventory-listings',
-          'raithanna-business-storage-facilities',
-          'raithanna-business-value-addition-listings',
-        ].includes(event.key)
-        && event.key !== null
-      ) {
-        return
-      }
-
+    let active = true;
+    function syncSavedListings() {
+      if (!active) return
       const savedState = getSavedListingsState()
       setInventoryListings(savedState.inventory)
       setStorageListings(savedState.storage)
@@ -460,11 +452,28 @@ export default function FarmerEquipmentRentals({ initialService = 'Machinery' })
       setMessage(savedState.message)
     }
 
+    function fetchAllFromBackend() {
+      Promise.all([
+        syncBusinessListingsFromBackend('inventory'),
+        syncBusinessListingsFromBackend('storageFacilities'),
+        syncBusinessListingsFromBackend('valueAddition'),
+      ])
+        .then(syncSavedListings)
+        .catch(() => {})
+    }
+
+    syncSavedListings()
+    fetchAllFromBackend()
+    initAuthSession().then(() => {
+      if (active) fetchAllFromBackend()
+    })
+
+    window.addEventListener(AUTH_CHANGE_EVENT, fetchAllFromBackend)
     window.addEventListener(BUSINESS_LISTING_UPDATED_EVENT, syncSavedListings)
-    window.addEventListener('storage', syncSavedListings)
     return () => {
+      active = false
+      window.removeEventListener(AUTH_CHANGE_EVENT, fetchAllFromBackend)
       window.removeEventListener(BUSINESS_LISTING_UPDATED_EVENT, syncSavedListings)
-      window.removeEventListener('storage', syncSavedListings)
     }
   }, [])
 
@@ -504,13 +513,14 @@ export default function FarmerEquipmentRentals({ initialService = 'Machinery' })
     if (categoryField) categoryField.value = inventoryCategory
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    const form = event.currentTarget
 
     if (isStorageService) {
-      const formData = new FormData(event.currentTarget)
+      const formData = new FormData(form)
       try {
-        addBusinessListing('storageFacilities', {
+        await addBusinessListing('storageFacilities', {
           facilityName: formData.get('facilityName'),
           company: getListingOwnerName(),
           storageType: formData.get('storageType'),
@@ -528,7 +538,7 @@ export default function FarmerEquipmentRentals({ initialService = 'Machinery' })
         setStorageListings(getBusinessListings('storageFacilities'))
         setShouldScrollToListing(true)
         setMessage('')
-        resetForm(event.currentTarget)
+        resetForm(form)
       } catch (error) {
         console.error('Unable to save the storage facility.', error)
         setMessage('Unable to save your storage facility. Please try again.')
@@ -537,9 +547,9 @@ export default function FarmerEquipmentRentals({ initialService = 'Machinery' })
     }
 
     if (isValueAdditionService) {
-      const formData = new FormData(event.currentTarget)
+      const formData = new FormData(form)
       try {
-        addBusinessListing('valueAddition', {
+        await addBusinessListing('valueAddition', {
           facilityType: formData.get('facilityType'),
           facilityName: formData.get('valueFacilityName'),
           company: getListingOwnerName(),
@@ -552,7 +562,7 @@ export default function FarmerEquipmentRentals({ initialService = 'Machinery' })
         setValueAdditionListings(getBusinessListings('valueAddition'))
         setShouldScrollToListing(true)
         setMessage('')
-        resetForm(event.currentTarget)
+        resetForm(form)
       } catch (error) {
         console.error('Unable to save the processing facility listing.', error)
         setMessage('Unable to save your facility details. Please try again.')
@@ -565,10 +575,12 @@ export default function FarmerEquipmentRentals({ initialService = 'Machinery' })
       return
     }
 
-    const formData = new FormData(event.currentTarget)
+    const formData = new FormData(form)
+    const itemType = formData.get('itemType')
     const newListing = {
       category: isSaplingService ? 'Saplings' : inventoryCategory,
-      type: formData.get('itemType'),
+      type: itemType,
+      itemType,
       name: formData.get('itemName'),
       quantity: formData.get('quantity'),
       unit: formData.get('unit'),
@@ -584,12 +596,12 @@ export default function FarmerEquipmentRentals({ initialService = 'Machinery' })
       listingSource: 'Farmer',
     }
     try {
-      addBusinessListing('inventory', newListing)
+      await addBusinessListing('inventory', newListing)
       setInventoryListings(getBusinessListings('inventory'))
       setShouldScrollToListing(true)
       setExpandedListingId('')
       setMessage('')
-      resetForm(event.currentTarget)
+      resetForm(form)
       setPhoto(null)
     } catch (error) {
       console.error('Unable to save the inventory listing.', error)

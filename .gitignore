@@ -1,0 +1,21 @@
+# Maven / Java build outputs & local runtime files
+backend/target/
+backend/uploads/
+*.class
+*.log
+
+# Node / Vite frontend build outputs
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# IDE / OS
+.DS_Store
+Thumbs.db

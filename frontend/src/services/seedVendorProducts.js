@@ -31,6 +31,7 @@ export async function syncSeedVendorProducts(vendorId = '', phone = '') {
     }
   } catch (err) {
     console.warn('[SeedProducts] Sync notice:', err.message);
+    throw err;
   }
   return getSeedVendorProducts();
 }
@@ -40,21 +41,12 @@ export async function saveSeedVendorProducts(products, vendorId = '', phone = ''
     throw new Error('Agro products must be saved as a list.');
   }
 
-  memoryStore.setItem(SEED_VENDOR_PRODUCTS_STORAGE_KEY, JSON.stringify(products));
+  const user = getCurrentUser();
+  const vid = vendorId || (user?.id ? String(user.id) : '');
+  const vphone = phone || user?.mobile || '';
+  const res = await vendorServiceApi.bulkSaveServices('SEEDS', products, vid, vphone);
+  const saved = res?.data && Array.isArray(res.data) ? res.data : products;
+  memoryStore.setItem(SEED_VENDOR_PRODUCTS_STORAGE_KEY, JSON.stringify(saved));
   window.dispatchEvent(new Event(SEED_VENDOR_PRODUCTS_UPDATED_EVENT));
-
-  try {
-    const user = getCurrentUser();
-    const vid = vendorId || (user?.id ? String(user.id) : '');
-    const vphone = phone || user?.mobile || '';
-    const res = await vendorServiceApi.bulkSaveServices('SEEDS', products, vid, vphone);
-    if (res?.data && Array.isArray(res.data)) {
-      memoryStore.setItem(SEED_VENDOR_PRODUCTS_STORAGE_KEY, JSON.stringify(res.data));
-      window.dispatchEvent(new Event(SEED_VENDOR_PRODUCTS_UPDATED_EVENT));
-      return res.data;
-    }
-  } catch (err) {
-    console.warn('[Axios API] Seed products save notice:', err.message);
-  }
-  return products;
+  return saved;
 }

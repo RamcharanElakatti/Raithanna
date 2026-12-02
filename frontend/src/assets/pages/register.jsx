@@ -4,8 +4,6 @@ import { getVendorDestination, VENDOR_TYPES } from "./common/vendorTypes.js";
 import { authApi } from "../../services/api.js";
 import { setCurrentUser } from "../../services/authSession.js";
 
-const USER_STORAGE_KEY = "raithannaUser";
-
 function getAuthPath(path, role, vendorType, returnTo) {
   const params = new URLSearchParams({ role });
   if (role === "Vendor" && vendorType) params.set("vendorType", vendorType);
@@ -166,24 +164,24 @@ export default function Register() {
       return;
     }
 
+    setMessage("");
     setResendCountdown(30);
     try {
       await authApi.sendOtp(formData.mobile);
       setOtpDigits(Array(6).fill(""));
       setOtpSent(true);
-      setMessage("");
     } catch (err) {
-      console.warn("OTP request fallback:", err.message);
-      setOtpDigits(Array(6).fill(""));
-      setOtpSent(true);
+      setResendCountdown(0);
+      setOtpSent(false);
+      setMessage(err?.message || "Unable to send OTP. Please try again.");
     }
   };
 
   const handleRegister = async (e) => {
     e.preventDefault();
 
-    if (!otpSent || otp !== "123456") {
-      setMessage("Please enter a valid OTP.");
+    if (!otpSent || otp.length !== 6) {
+      setMessage("Please enter the 6-digit OTP sent to your mobile number.");
       return;
     }
 
@@ -193,44 +191,35 @@ export default function Register() {
     }
 
     try {
-      let backendUser = null;
-      try {
-        const res = await authApi.register({
-          ...formData,
-          otp,
-          vendorTypes: formData.role === "Vendor" ? [formData.vendorType] : [],
-        });
-        if (res && res.data) {
-          backendUser = res.data;
-        }
-      } catch (err) {
-        console.warn("Backend registration error, continuing local fallback:", err.message);
+      setMessage("");
+      const res = await authApi.register({
+        ...formData,
+        otp,
+        vendorTypes: formData.role === "Vendor" ? [formData.vendorType] : [],
+      });
+      const backendUser = res?.data;
+      if (!backendUser) {
+        throw new Error(res?.message || "Registration failed. Please try again.");
       }
 
-      const user = {
-        ...formData,
-        ...(backendUser || {}),
-        token: backendUser?.token || "demo-jwt-token",
-        ...(formData.role === "Vendor" ? { vendorTypes: [formData.vendorType] } : {}),
-      };
-      setCurrentUser(user);
+      setCurrentUser(backendUser);
       window.dispatchEvent(new Event("raithanna-auth-change"));
       const destination = returnTo || (
-        formData.role === "Tenant Farmer"
+        backendUser.role === "Tenant Farmer"
           ? "/tenant-farmer"
-          : formData.role === "Landowner"
+          : backendUser.role === "Landowner"
             ? "/landlord"
-            : formData.role === "Farmer"
+            : backendUser.role === "Farmer"
               ? "/farmer"
-              : formData.role === "Agent"
+              : backendUser.role === "Agent"
                 ? "/agent"
-                  : getVendorDestination(formData.vendorType)
+                : getVendorDestination(backendUser.vendorType || formData.vendorType)
       );
       window.location.assign(destination);
     } catch (error) {
-      console.error("Could not save the new account.", error);
+      console.error("Could not complete registration.", error);
       setMessage(
-        "Unable to save your account. Please enable browser storage and try again."
+        error?.message || "Unable to register your account. Please verify your details and try again."
       );
     }
   };
