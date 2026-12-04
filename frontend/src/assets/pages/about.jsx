@@ -46,6 +46,29 @@ export function AboutUsPage() {
     setInquiryPhone((current) => current || user.mobile || user.phone || '')
   }, [user])
 
+  useEffect(() => {
+    const revealElements = document.querySelectorAll('.about-page .scroll-reveal')
+    if (!('IntersectionObserver' in window)) {
+      revealElements.forEach((element) => element.classList.add('is-visible'))
+      return undefined
+    }
+
+    const observer = new IntersectionObserver(
+      (entries, currentObserver) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible')
+            currentObserver.unobserve(entry.target)
+          }
+        })
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -32px 0px' },
+    )
+
+    revealElements.forEach((element) => observer.observe(element))
+    return () => observer.disconnect()
+  }, [isLoggedIn])
+
   const handleSubmitInquiry = (e) => {
     e.preventDefault()
     setFormSubmitted(true)
@@ -58,9 +81,9 @@ export function AboutUsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f8faf8] pb-20 pt-6">
+    <main className="about-page min-h-screen bg-[#f8faf8] pb-20 pt-6">
       {/* Top Banner: Local Agent Information (At the Starting as requested) */}
-      <section className="mx-auto max-w-[1200px] px-6 pt-4">
+      <section className="scroll-reveal mx-auto max-w-[1200px] px-6 pt-4">
         <div className="overflow-hidden rounded-3xl border border-[#b9d9c1] bg-gradient-to-br from-[#123920] via-[#1a4f2e] to-[#256c3f] p-6 text-white shadow-xl sm:p-10">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
             {/* Left Agent Profile */}
@@ -147,7 +170,7 @@ export function AboutUsPage() {
       {!isLoggedIn && (
         <>
       {/* About Raithanna Section */}
-      <section className="mx-auto max-w-[1200px] px-6 pt-16">
+      <section className="scroll-reveal mx-auto max-w-[1200px] px-6 pt-16">
         <div className="grid gap-10 lg:grid-cols-2 lg:items-center">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-[#b9d9c1] bg-[#eef8f1] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1e6a39]">
@@ -201,7 +224,7 @@ export function AboutUsPage() {
       </section>
 
       {/* Raithanna Benefits Section */}
-      <section className="mx-auto max-w-[1200px] px-6 pt-16">
+      <section className="scroll-reveal mx-auto max-w-[1200px] px-6 pt-16">
         <div className="text-center">
           <span className="inline-block rounded-full bg-[#eef8f1] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1e6a39]">
             Why Choose Raithanna
@@ -278,7 +301,7 @@ export function AboutUsPage() {
       </section>
 
       {/* Raithanna Features Section */}
-      <section className="mx-auto max-w-[1200px] px-6 pt-16">
+      <section className="scroll-reveal mx-auto max-w-[1200px] px-6 pt-16">
         <div className="rounded-3xl border border-[#e1e9e2] bg-white p-8 sm:p-12 shadow-sm">
           <div className="text-center">
             <span className="inline-block rounded-full bg-[#eef8f1] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1e6a39]">
@@ -338,7 +361,7 @@ export function AboutUsPage() {
       </section>
 
       {/* Uses & Workflows Section */}
-      <section className="mx-auto max-w-[1200px] px-6 pt-16">
+      <section className="scroll-reveal mx-auto max-w-[1200px] px-6 pt-16">
         <div className="text-center">
           <span className="inline-block rounded-full bg-[#eef8f1] px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-[#1e6a39]">
             How It Works
@@ -420,7 +443,7 @@ export function AboutUsPage() {
       )}
 
       {/* Support & Inquiry Form Section (Replaces the old contact page functionality) */}
-      <section className="mx-auto max-w-[1200px] px-6 pt-16">
+      <section className="scroll-reveal mx-auto max-w-[1200px] px-6 pt-16">
         <div className="rounded-3xl border border-[#dfe8e1] bg-white p-8 shadow-sm lg:p-12">
           <div className="grid gap-8 lg:grid-cols-12">
             <div className="lg:col-span-5 space-y-4">

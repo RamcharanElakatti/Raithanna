@@ -20,7 +20,6 @@ import {
 } from '../../../services/seedVendorProducts.js';
 
 const MAIN_CATEGORIES = ['Seeds', 'Fertilizers', 'Pesticides'];
-const USER_STORAGE_KEY = 'raithannaUser';
 const AGRO_INPUTS_HERO_IMAGE = 'https://images.pexels.com/photos/19136479/pexels-photo-19136479/free-photo-of-a-farmer-working-in-a-field.jpeg?auto=compress&cs=tinysrgb&w=1200';
 const CROP_PROTECTION_IMAGE = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Sulawesi_farmer_rice_agrochemical_2.jpg/960px-Sulawesi_farmer_rice_agrochemical_2.jpg';
 
@@ -356,37 +355,37 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
   const [formData, setFormData] = useState({
     productName: '',
     mainCategory: 'Seeds',
-    productCategory: 'Seeds',
+    productCategory: '',
     brand: '',
-    organicChemical: 'Chemical / Synthetic',
+    organicChemical: '',
     imageUrl: '',
 
     // Category-Specific: Seeds
-    cropSuitability: 'Paddy',
-    seedVariety: 'High Yielding Hybrid',
-    germinationRate: '90%',
-    cropDuration: '125-135 Days',
-    sowingSeason: 'Kharif & Rabi',
+    cropSuitability: '',
+    seedVariety: '',
+    germinationRate: '',
+    cropDuration: '',
+    sowingSeason: '',
 
     // Category-Specific: Fertilizers
-    npkRatio: '46-0-0 (Urea)',
-    fertilizerForm: 'Granular',
-    applicationMethod: 'Basal Soil Application & Top Dressing',
-    targetDeficiency: 'Nitrogen replenishment & rapid vegetative growth',
+    npkRatio: '',
+    fertilizerForm: '',
+    applicationMethod: '',
+    targetDeficiency: '',
 
     // Category-Specific: Pesticides
-    activeIngredient: 'Chlorantraniliprole 18.5% SC',
-    problemPestAddressed: 'Stem Borer & Leaf Folder',
-    formulationType: 'SC (Suspension Concentrate)',
-    dosagePerAcre: '60 ml / acre in 200L water',
-    waitingPeriod: '14 Days (Pre-Harvest Interval)',
+    activeIngredient: '',
+    problemPestAddressed: '',
+    formulationType: '',
+    dosagePerAcre: '',
+    waitingPeriod: '',
 
     // Price & Availability
     price: '',
-    unit: 'bag',
-    packSize: '25 kg bag',
-    quantityAvailable: 100,
-    availabilityStatus: 'In Stock',
+    unit: '',
+    packSize: '',
+    quantityAvailable: '',
+    availabilityStatus: '',
 
     // Additional Details
     safetyAndUsageInfo: '',
@@ -484,11 +483,10 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
   }, [user, vendorProfile]);
 
   const handleMainCategoryChange = (mainCat) => {
-    const defaultSub = CATEGORY_MAP[mainCat][0];
     setFormData((prev) => ({
       ...prev,
       mainCategory: mainCat,
-      productCategory: defaultSub,
+      productCategory: '',
     }));
   };
 
@@ -517,33 +515,33 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
     setFormData({
       productName: '',
       mainCategory: presetMainCat,
-      productCategory: CATEGORY_MAP[presetMainCat][0],
+      productCategory: '',
       brand: '',
-      organicChemical: 'Chemical / Synthetic',
+      organicChemical: '',
       imageUrl: '',
 
-      cropSuitability: 'Paddy',
-      seedVariety: 'High Yielding Hybrid',
-      germinationRate: '90%',
-      cropDuration: '125-135 Days',
-      sowingSeason: 'Kharif & Rabi',
+      cropSuitability: '',
+      seedVariety: '',
+      germinationRate: '',
+      cropDuration: '',
+      sowingSeason: '',
 
-      npkRatio: '46-0-0 (Urea)',
-      fertilizerForm: 'Granular',
-      applicationMethod: 'Basal Soil Application & Top Dressing',
-      targetDeficiency: 'Nitrogen replenishment & rapid vegetative growth',
+      npkRatio: '',
+      fertilizerForm: '',
+      applicationMethod: '',
+      targetDeficiency: '',
 
-      activeIngredient: 'Chlorantraniliprole 18.5% SC',
-      problemPestAddressed: 'Stem Borer & Leaf Folder',
-      formulationType: 'SC (Suspension Concentrate)',
-      dosagePerAcre: '60 ml / acre in 200L water',
-      waitingPeriod: '14 Days (Pre-Harvest Interval)',
+      activeIngredient: '',
+      problemPestAddressed: '',
+      formulationType: '',
+      dosagePerAcre: '',
+      waitingPeriod: '',
 
       price: '',
-      unit: presetMainCat === 'Fertilizers' ? 'bag' : presetMainCat === 'Pesticides' ? 'bottle' : 'bag',
-      packSize: presetMainCat === 'Fertilizers' ? '45 kg bag' : presetMainCat === 'Pesticides' ? '500 ml' : '25 kg bag',
-      quantityAvailable: 100,
-      availabilityStatus: 'In Stock',
+      unit: '',
+      packSize: '',
+      quantityAvailable: '',
+      availabilityStatus: '',
 
       safetyAndUsageInfo: '',
       description: '',
@@ -569,33 +567,33 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
     setFormData({
       productName: item.productName || '',
       mainCategory: detectedMain,
-      productCategory: item.productCategory || CATEGORY_MAP[detectedMain][0],
+      productCategory: item.productCategory || '',
       brand: item.brand || '',
-      organicChemical: item.organicChemical || 'Chemical / Synthetic',
+      organicChemical: item.organicChemical || '',
       imageUrl: item.imageUrl || '',
 
-      cropSuitability: item.cropSuitability || 'Paddy',
-      seedVariety: item.seedVariety || 'High Yielding Hybrid',
-      germinationRate: item.germinationRate || '90%',
-      cropDuration: item.cropDuration || '120-135 Days',
-      sowingSeason: item.sowingSeason || 'Kharif & Rabi',
+      cropSuitability: item.cropSuitability || '',
+      seedVariety: item.seedVariety || '',
+      germinationRate: item.germinationRate || '',
+      cropDuration: item.cropDuration || '',
+      sowingSeason: item.sowingSeason || '',
 
-      npkRatio: item.npkRatio || '46-0-0',
-      fertilizerForm: item.fertilizerForm || 'Granular',
-      applicationMethod: item.applicationMethod || 'Basal / Top Dressing',
+      npkRatio: item.npkRatio || '',
+      fertilizerForm: item.fertilizerForm || '',
+      applicationMethod: item.applicationMethod || '',
       targetDeficiency: item.targetDeficiency || '',
 
       activeIngredient: item.activeIngredient || '',
       problemPestAddressed: item.problemPestAddressed || '',
-      formulationType: item.formulationType || 'SC',
+      formulationType: item.formulationType || '',
       dosagePerAcre: item.dosagePerAcre || '',
-      waitingPeriod: item.waitingPeriod || '14 Days',
+      waitingPeriod: item.waitingPeriod || '',
 
       price: item.price || '',
-      unit: item.unit || 'bag',
+      unit: item.unit || '',
       packSize: item.packSize || '',
-      quantityAvailable: item.quantityAvailable ?? 100,
-      availabilityStatus: item.availabilityStatus || 'In Stock',
+      quantityAvailable: item.quantityAvailable ?? '',
+      availabilityStatus: item.availabilityStatus || '',
 
       safetyAndUsageInfo: item.safetyAndUsageInfo || '',
       description: item.description || '',
@@ -1299,7 +1297,7 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
               <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-5 text-xs">
+            <form onSubmit={handleSubmit} autoComplete="off" className="mt-4 space-y-5 text-xs">
               {/* SECTION 1: BASIC PRODUCT INFORMATION */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -1353,10 +1351,12 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">Sub-Category *</label>
                     <select
+                      required
                       value={formData.productCategory}
                       onChange={(e) => setFormData({ ...formData, productCategory: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="" disabled>Select sub-category</option>
                       {CATEGORY_MAP[formData.mainCategory].map((sub) => (
                         <option key={sub} value={sub}>{sub}</option>
                       ))}
@@ -1379,6 +1379,7 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
                       onChange={(e) => setFormData({ ...formData, organicChemical: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="">Select classification</option>
                       {CLASSIFICATIONS.map((cl) => (
                         <option key={cl} value={cl}>{cl}</option>
                       ))}
@@ -1505,6 +1506,7 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
                           onChange={(e) => setFormData({ ...formData, fertilizerForm: e.target.value })}
                           className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                         >
+                          <option value="">Select form</option>
                           <option value="Granular">Granular</option>
                           <option value="Water-Soluble Powder (100% WSP)">Water-Soluble Powder (100% WSP)</option>
                           <option value="Liquid Bio-Formulation">Liquid Bio-Formulation</option>
@@ -1627,10 +1629,12 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">Unit of Sale *</label>
                     <select
+                      required
                       value={formData.unit}
                       onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
                       className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="" disabled>Select unit</option>
                       {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                     </select>
                   </div>
@@ -1666,6 +1670,7 @@ export function SeedVendor({ user, vendorProfile, onUpdateProfile }) {
                       onChange={(e) => setFormData({ ...formData, availabilityStatus: e.target.value })}
                       className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="">Select stock status</option>
                       <option value="In Stock">In Stock (Readily Available)</option>
                       <option value="Low Stock">Low Stock</option>
                       <option value="Out of Stock">Out of Stock</option>

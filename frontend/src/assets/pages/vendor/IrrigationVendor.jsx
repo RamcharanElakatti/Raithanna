@@ -268,7 +268,7 @@ export function IrrigationVendor({
   const [showProfileEdit, setShowProfileEdit] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({});
-  const categoryName = 'Irrigation and Water Treatment';
+  const categoryName = 'Irrigation and Water Treatment Provider';
   const displayedRequests = [...requests, ...irrigationRequests];
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
@@ -285,13 +285,13 @@ export function IrrigationVendor({
 
   const [formData, setFormData] = useState({
     serviceName: '',
-    serviceType: 'Drip irrigation layout & lateral installation',
-    equipmentOffered: 'Drip laterals 16mm, drippers, screen filter',
-    priceOrQuotation: 'Quotation Basis',
+    serviceType: '',
+    equipmentOffered: '',
+    priceOrQuotation: '',
     basePrice: '',
-    installationCharges: 1000,
-    serviceCoverage: vendorProfile?.mandal || 'Moinabad',
-    warrantyPeriod: '2 Years Warranty',
+    installationCharges: '',
+    serviceCoverage: '',
+    warrantyPeriod: '',
     description: '',
   });
 
@@ -383,13 +383,13 @@ export function IrrigationVendor({
     setEditingItem(null);
     setFormData({
       serviceName: '',
-      serviceType: 'Drip irrigation layout & lateral installation',
-      equipmentOffered: 'Drip laterals 16mm, drippers, screen filter',
-      priceOrQuotation: 'Quotation Basis',
+      serviceType: '',
+      equipmentOffered: '',
+      priceOrQuotation: '',
       basePrice: '',
-      installationCharges: 1000,
-      serviceCoverage: vendorProfile?.mandal || 'Moinabad',
-      warrantyPeriod: '2 Years Warranty',
+      installationCharges: '',
+      serviceCoverage: '',
+      warrantyPeriod: '',
       description: '',
     });
     setShowModal(true);
@@ -399,13 +399,13 @@ export function IrrigationVendor({
     setEditingItem(item);
     setFormData({
       serviceName: item.serviceName || '',
-      serviceType: item.serviceType || 'Drip irrigation',
+      serviceType: item.serviceType || '',
       equipmentOffered: item.equipmentOffered || '',
-      priceOrQuotation: item.priceOrQuotation || 'Quotation Basis',
+      priceOrQuotation: item.priceOrQuotation || '',
       basePrice: item.basePrice || '',
-      installationCharges: item.installationCharges ?? 1000,
-      serviceCoverage: item.serviceCoverage || vendorProfile?.mandal,
-      warrantyPeriod: item.warrantyPeriod || '2 Years Warranty',
+      installationCharges: item.installationCharges ?? '',
+      serviceCoverage: item.serviceCoverage || '',
+      warrantyPeriod: item.warrantyPeriod || '',
       description: item.description || '',
     });
     setShowModal(true);
@@ -836,7 +836,7 @@ export function IrrigationVendor({
               <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
+            <form onSubmit={handleSubmit} autoComplete="off" className="mt-4 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold text-gray-700 uppercase mb-1">Service Title *</label>
                 <input
@@ -852,10 +852,12 @@ export function IrrigationVendor({
               <div>
                 <label className="block font-semibold text-gray-700 uppercase mb-1">Service Type *</label>
                 <select
+                  required
                   value={formData.serviceType}
                   onChange={(e) => setFormData({ ...formData, serviceType: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
                 >
+                  <option value="" disabled>Select service type</option>
                   {IRRIGATION_SERVICES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>

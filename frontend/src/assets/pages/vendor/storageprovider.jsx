@@ -138,8 +138,8 @@ const storageServiceStore = {
         storageType: s.subCategory || extra.storageType || '',
         rentalPrice: s.price ?? s.rate ?? extra.rentalPrice ?? '',
         basePrice: s.price ?? s.rate ?? extra.basePrice ?? '',
-        weightUnit: s.unit || extra.weightUnit || 'Per Bag',
-        rentalDuration: s.priceUnit || extra.rentalDuration || 'Per Month',
+        weightUnit: s.unit || extra.weightUnit || '',
+        rentalDuration: s.priceUnit || extra.rentalDuration || '',
         priceOrQuotation: extra.priceOrQuotation || (s.price ? `₹${s.price} / ${s.unit || 'Per Bag'} / ${s.priceUnit || 'Per Month'}` : 'Contact for pricing'),
         buyerTargetCrops: extra.buyerTargetCrops || '',
         buyerTargetQuantity: extra.buyerTargetQuantity || '',
@@ -248,18 +248,18 @@ export function StorageMarketVendor({ user, vendorProfile, requests = [], onUpda
   const [formData, setFormData] = useState({
     serviceName: '',
     serviceType: 'Cold Storage',
-    storageCapacity: '5000 Metric Tons',
-    availableCapacity: '1800 MT Available',
-    storageType: 'Cold Storage (0-4°C)',
-    buyerTargetCrops: 'Chilli, Potato, Pulses',
-    priceOrQuotation: '₹42 / Per Bag / Per Month',
-    rentalPrice: 42,
-    weightUnit: 'Per Bag',
-    rentalDuration: 'Per Month',
-    basePrice: 42,
-    buyerTargetQuantity: '100 MT',
-    buyerPriceOffered: '₹2,320 per quintal (MSP Grade A)',
-    buyerQualityRequirements: 'Moisture < 14%, foreign matter < 2%',
+    storageCapacity: '',
+    availableCapacity: '',
+    storageType: '',
+    buyerTargetCrops: '',
+    priceOrQuotation: '',
+    rentalPrice: '',
+    weightUnit: '',
+    rentalDuration: '',
+    basePrice: '',
+    buyerTargetQuantity: '',
+    buyerPriceOffered: '',
+    buyerQualityRequirements: '',
     description: '',
   });
 
@@ -341,20 +341,20 @@ export function StorageMarketVendor({ user, vendorProfile, requests = [], onUpda
     setModalMode(mode);
     setEditingItem(null);
     setFormData({
-      serviceName: mode === 'storage' ? 'Scientific Temperature Controlled Cold Storage' : 'Direct Paddy & Grain Procurement',
+      serviceName: '',
       serviceType: mode === 'storage' ? 'Cold Storage' : 'Direct Crop Buyer',
-      storageCapacity: '5000 Metric Tons',
-      availableCapacity: '1800 MT Available',
-      storageType: 'Cold Storage (0-4°C)',
-      buyerTargetCrops: mode === 'storage' ? 'Chilli, Turmeric, Pulses' : 'Paddy, Maize, Cotton',
-      priceOrQuotation: mode === 'storage' ? '₹42 / Per Bag / Per Month' : 'MSP Grade A (₹2,320/Q)',
-      rentalPrice: mode === 'storage' ? 42 : '',
-      weightUnit: 'Per Bag',
-      rentalDuration: 'Per Month',
-      basePrice: mode === 'storage' ? 42 : 2320,
-      buyerTargetQuantity: '500 Metric Tons',
-      buyerPriceOffered: 'MSP ₹2,320 per quintal',
-      buyerQualityRequirements: 'Moisture < 14%, no black grains',
+      storageCapacity: '',
+      availableCapacity: '',
+      storageType: '',
+      buyerTargetCrops: '',
+      priceOrQuotation: '',
+      rentalPrice: '',
+      weightUnit: '',
+      rentalDuration: '',
+      basePrice: '',
+      buyerTargetQuantity: '',
+      buyerPriceOffered: '',
+      buyerQualityRequirements: '',
       description: '',
     });
     setShowModal(true);
@@ -366,16 +366,16 @@ export function StorageMarketVendor({ user, vendorProfile, requests = [], onUpda
     setModalMode(isBuy ? 'buyer' : 'storage');
     setFormData({
       serviceName: item.serviceName || '',
-      serviceType: item.serviceType || 'Cold Storage',
+      serviceType: item.serviceType || '',
       storageCapacity: item.storageCapacity || '',
       availableCapacity: item.availableCapacity || '',
-      storageType: item.storageType || 'Dry Godown',
+      storageType: item.storageType || '',
       buyerTargetCrops: item.buyerTargetCrops || '',
       priceOrQuotation: item.priceOrQuotation || '',
-      rentalPrice: item.rentalPrice || item.basePrice || '',
-      weightUnit: item.weightUnit || 'Per Bag',
-      rentalDuration: item.rentalDuration || 'Per Month',
-      basePrice: item.basePrice || '',
+      rentalPrice: item.rentalPrice ?? item.basePrice ?? '',
+      weightUnit: item.weightUnit || '',
+      rentalDuration: item.rentalDuration || '',
+      basePrice: item.basePrice ?? '',
       buyerTargetQuantity: item.buyerTargetQuantity || '',
       buyerPriceOffered: item.buyerPriceOffered || '',
       buyerQualityRequirements: item.buyerQualityRequirements || '',
@@ -593,7 +593,7 @@ export function StorageMarketVendor({ user, vendorProfile, requests = [], onUpda
 
             <div className="flex flex-wrap items-start gap-3">
               <h1 className="min-w-0 flex-1 text-3xl font-extrabold leading-tight tracking-tight text-gray-900 sm:text-4xl lg:text-5xl">
-                {vendorProfile?.ownerName || vendorProfile?.businessName || 'Add your company name'}
+                Storage Provider
               </h1>
             </div>
 
@@ -1224,7 +1224,7 @@ export function StorageMarketVendor({ user, vendorProfile, requests = [], onUpda
               <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
+            <form onSubmit={handleSubmit} autoComplete="off" className="mt-4 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold text-gray-700 uppercase mb-1">
                   {modalMode === 'storage' ? 'Warehouse / Facility Name *' : 'Buyer Listing Name *'}
@@ -1248,6 +1248,7 @@ export function StorageMarketVendor({ user, vendorProfile, requests = [], onUpda
                       onChange={(e) => setFormData({ ...formData, storageType: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="">Select storage type</option>
                       {STORAGE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
@@ -1277,20 +1278,24 @@ export function StorageMarketVendor({ user, vendorProfile, requests = [], onUpda
                       <div>
                         <label className="block text-xs font-semibold text-gray-700 mb-1">Weight Unit *</label>
                         <select
+                          required
                           value={formData.weightUnit}
                           onChange={(e) => setFormData({ ...formData, weightUnit: e.target.value })}
                           className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                         >
+                          <option value="" disabled>Select weight unit</option>
                           {STORAGE_WEIGHT_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                         </select>
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-gray-700 mb-1">Rental Duration *</label>
                         <select
+                          required
                           value={formData.rentalDuration}
                           onChange={(e) => setFormData({ ...formData, rentalDuration: e.target.value })}
                           className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                         >
+                          <option value="" disabled>Select rental duration</option>
                           {STORAGE_RENTAL_DURATIONS.map((d) => <option key={d} value={d}>{d}</option>)}
                         </select>
                       </div>

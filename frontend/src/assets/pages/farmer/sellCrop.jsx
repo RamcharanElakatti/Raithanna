@@ -238,7 +238,7 @@ export default function SellCrop() {
         quality: formData.get('quality'),
         price: formData.get('price'),
         priceUnit: formData.get('priceUnit'),
-        listingType: formData.get('listingType'),
+        listingType: editingListing?.listingType || 'Direct farmer sale',
         harvestDate: formData.get('harvestDate'),
         location: farmerLocation,
         description: formData.get('description'),
@@ -534,19 +534,6 @@ export default function SellCrop() {
                   <option value="per kg">per kg</option>
                 </select>
               </span>
-            </label>
-            <label className="block text-xs font-medium text-[#27364b]" htmlFor="sell-crop-listing-type">
-              Listing type *
-              <select
-                className={fieldClass}
-                defaultValue={editingListing?.listingType || 'Direct farmer sale'}
-                id="sell-crop-listing-type"
-                name="listingType"
-                required
-              >
-                <option value="Direct farmer sale">Direct farmer sale</option>
-                <option value="Buy-back offer">Buy-back offer</option>
-              </select>
             </label>
             <label className="block text-xs font-medium text-[#27364b]" htmlFor="sell-crop-harvest">
               Harvest date

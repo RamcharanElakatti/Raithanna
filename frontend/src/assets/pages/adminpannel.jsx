@@ -1208,6 +1208,15 @@ function AdminLogin() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const devAdminCredentials =
+    import.meta.env.DEV &&
+    import.meta.env.VITE_DEV_ADMIN_EMAIL &&
+    import.meta.env.VITE_DEV_ADMIN_PASSWORD
+      ? {
+          email: import.meta.env.VITE_DEV_ADMIN_EMAIL,
+          password: import.meta.env.VITE_DEV_ADMIN_PASSWORD,
+        }
+      : null;
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -1322,6 +1331,26 @@ function AdminLogin() {
             </div>
 
             <form onSubmit={handleLogin} className="space-y-5">
+              {devAdminCredentials && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-green-200 bg-green-50 p-4">
+                  <div className="min-w-0 text-sm text-green-900">
+                    <p className="font-semibold">Local Admin Credentials</p>
+                    <p className="mt-1 break-all">{devAdminCredentials.email}</p>
+                    <p className="break-all">{devAdminCredentials.password}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmail(devAdminCredentials.email);
+                      setPassword(devAdminCredentials.password);
+                    }}
+                    className="shrink-0 rounded-lg bg-green-700 px-4 py-2 font-semibold text-white transition hover:bg-green-800"
+                  >
+                    Auto Fill
+                  </button>
+                </div>
+              )}
+
               <div>
                 <label htmlFor="admin-email" className="text-sm font-semibold text-gray-700">
                   Email Address

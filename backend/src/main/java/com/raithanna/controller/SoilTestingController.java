@@ -69,4 +69,15 @@ public class SoilTestingController {
     public ResponseEntity<ApiResponse<SoilTestReport>> createReport(@RequestBody SoilTestReport report) {
         return ResponseEntity.ok(ApiResponse.success("Soil test report created", soilTestingService.addReport(report)));
     }
+
+    @PatchMapping("/reports/{reportId}/document")
+    public ResponseEntity<ApiResponse<SoilTestReport>> updateReportDocument(
+            @PathVariable String reportId,
+            @RequestBody Map<String, String> document) {
+        SoilTestReport updatedReport = soilTestingService.updateReportDocument(
+                reportId,
+                document.get("documentUrl"),
+                document.get("documentName"));
+        return ResponseEntity.ok(ApiResponse.success("Soil test report document updated", updatedReport));
+    }
 }

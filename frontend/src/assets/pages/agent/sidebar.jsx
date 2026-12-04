@@ -2,7 +2,6 @@ import { useRef } from 'react'
 import {
   BadgeCheck,
   BarChart3,
-  CalendarCheck,
   CloudSun,
   LayoutDashboard,
   Sprout,
@@ -33,7 +32,6 @@ const navigationGroups = [
     title: 'Operations',
     items: [
       { label: 'Daily Updates', href: '/agent/daily-updates', icon: CloudSun },
-      { label: 'Booking & Tracking', href: '/agent/bookings', icon: CalendarCheck },
       { label: 'Completed Requests', href: '/agent/completed', icon: BarChart3 },
     ],
   },

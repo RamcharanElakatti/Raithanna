@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import logo from "../images/Logo.png";
 import RoleChoiceCards from "./common/RoleChoiceCards.jsx";
 import { getVendorDestination, VENDOR_TYPES } from "./common/vendorTypes.js";
 import { authApi } from "../../services/api.js";
@@ -29,10 +30,10 @@ function getSafeReturnPath(value) {
 }
 
 export default function Register() {
-  const searchParams = new URLSearchParams(window.location.search);
-  const requestedRole = searchParams.get("role");
-  const requestedVendorType = searchParams.get("vendorType");
-  const returnTo = getSafeReturnPath(searchParams.get("returnTo"));
+  const [registerParams] = useState(() => new URLSearchParams(window.location.search));
+  const requestedRole = registerParams.get("role");
+  const requestedVendorType = registerParams.get("vendorType");
+  const returnTo = getSafeReturnPath(registerParams.get("returnTo"));
   const initialRole =
     requestedRole === "Buyer"
       ? "Vendor"
@@ -62,6 +63,12 @@ export default function Register() {
   const otpInputRefs = useRef([]);
   const [otpSent, setOtpSent] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
+
+  useEffect(() => {
+    if (window.location.search || window.location.hash) {
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    }
+  }, []);
 
   useEffect(() => {
     if (resendCountdown <= 0) return undefined;
@@ -235,9 +242,11 @@ export default function Register() {
     <div className="min-h-screen bg-[#f7f9fb] px-4 py-10 md:px-8">
       <div className="mx-auto max-w-xl rounded-2xl border border-[#e1e7ed] bg-white px-6 py-8 shadow-[0_8px_24px_rgba(27,45,65,0.08)] sm:px-10 sm:py-10">
         <div className="mb-7 text-center">
-          <p className="text-xl font-extrabold tracking-tight text-[#183b27]">
-            Raithanna
-          </p>
+          <img
+            alt="Raithanna"
+            className="mx-auto h-16 w-40 object-contain"
+            src={logo}
+          />
           <h1 className="mt-5 text-3xl font-bold text-gray-900">
             Join Raithanna
           </h1>

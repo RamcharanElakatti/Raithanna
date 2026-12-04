@@ -226,19 +226,19 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
 
   const [formData, setFormData] = useState({
     serviceName: '',
-    serviceType: LABOUR_TYPES[0],
-    maleCount: 10,
-    maleWage: 500,
-    maleWorkingHours: 8,
-    maleStartTime: '08:00',
-    maleEndTime: '17:00',
-    femaleCount: 10,
-    femaleWage: 400,
-    femaleWorkingHours: 8,
-    femaleStartTime: '08:00',
-    femaleEndTime: '17:00',
-    workSpecialisation: 'Paddy transplantation and field puddling',
-    transportationAvailable: true,
+    serviceType: '',
+    maleCount: '',
+    maleWage: '',
+    maleWorkingHours: '',
+    maleStartTime: '',
+    maleEndTime: '',
+    femaleCount: '',
+    femaleWage: '',
+    femaleWorkingHours: '',
+    femaleStartTime: '',
+    femaleEndTime: '',
+    workSpecialisation: '',
+    transportationAvailable: false,
     description: '',
     imageUrl: '',
   });
@@ -353,19 +353,19 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
     setEditingItem(null);
     setFormData({
       serviceName: '',
-      serviceType: LABOUR_TYPES[0],
-      maleCount: 10,
-      maleWage: 500,
-      maleWorkingHours: 8,
-      maleStartTime: '08:00',
-      maleEndTime: '17:00',
-      femaleCount: 10,
-      femaleWage: 400,
-      femaleWorkingHours: 8,
-      femaleStartTime: '08:00',
-      femaleEndTime: '17:00',
-      workSpecialisation: 'Paddy transplantation and field puddling',
-      transportationAvailable: true,
+      serviceType: '',
+      maleCount: '',
+      maleWage: '',
+      maleWorkingHours: '',
+      maleStartTime: '',
+      maleEndTime: '',
+      femaleCount: '',
+      femaleWage: '',
+      femaleWorkingHours: '',
+      femaleStartTime: '',
+      femaleEndTime: '',
+      workSpecialisation: '',
+      transportationAvailable: false,
       description: '',
       imageUrl: '',
     });
@@ -374,25 +374,21 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
 
   const openEditModal = (item) => {
     setEditingItem(item);
-    const capacity = Number(item.labourCapacity) || 0;
-    const mCount = item.maleCount ?? Math.floor(capacity / 2);
-    const fCount = item.femaleCount ?? Math.ceil(capacity / 2);
-
     setFormData({
       serviceName: item.serviceName || '',
-      serviceType: item.serviceType || LABOUR_TYPES[0],
-      maleCount: mCount,
-      maleWage: item.maleWage ?? item.dailyWagePerWorker ?? '',
+      serviceType: item.serviceType || '',
+      maleCount: item.maleCount ?? '',
+      maleWage: item.maleWage ?? '',
       maleWorkingHours: item.maleWorkingHours ?? '',
       maleStartTime: item.maleStartTime || '',
       maleEndTime: item.maleEndTime || '',
-      femaleCount: fCount,
-      femaleWage: item.femaleWage ?? item.dailyWagePerWorker ?? '',
+      femaleCount: item.femaleCount ?? '',
+      femaleWage: item.femaleWage ?? '',
       femaleWorkingHours: item.femaleWorkingHours ?? '',
       femaleStartTime: item.femaleStartTime || '',
       femaleEndTime: item.femaleEndTime || '',
       workSpecialisation: item.workSpecialisation || '',
-      transportationAvailable: item.transportationAvailable ?? true,
+      transportationAvailable: item.transportationAvailable ?? false,
       description: item.description || '',
       imageUrl: item.imageUrl || '',
     });
@@ -410,7 +406,7 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
       const maleFemaleText = `${mCount} Male Workers, ${fCount} Female Workers`;
       const avgWage = totalWorkers > 0
         ? Math.round(((mCount * (Number(formData.maleWage) || 0)) + (fCount * (Number(formData.femaleWage) || 0))) / totalWorkers)
-        : Number(formData.maleWage) || 450;
+        : Number(formData.maleWage) || 0;
 
       const payload = {
         ...formData,
@@ -424,8 +420,8 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
         femaleCount: fCount,
         maleWage: Number(formData.maleWage) || 0,
         femaleWage: Number(formData.femaleWage) || 0,
-        maleWorkingHours: Number(formData.maleWorkingHours) || 8,
-        femaleWorkingHours: Number(formData.femaleWorkingHours) || 8,
+        maleWorkingHours: Number(formData.maleWorkingHours),
+        femaleWorkingHours: Number(formData.femaleWorkingHours),
         maleFemaleAvailable: maleFemaleText,
         priceOrQuotation: `₹${formData.maleWage} (Male) / ₹${formData.femaleWage} (Female)`,
       };
@@ -1066,7 +1062,7 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
               <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
+            <form onSubmit={handleSubmit} autoComplete="off" className="mt-4 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold text-gray-700 uppercase mb-1">Group / Crew Name *</label>
                 <input
@@ -1121,10 +1117,12 @@ export function FarmLabour({ user, vendorProfile, requests = [], onUpdateProfile
               <div>
                 <label className="block font-semibold text-gray-700 uppercase mb-1">Labour Specialisation *</label>
                 <select
+                  required
                   value={formData.serviceType}
                   onChange={(e) => setFormData({ ...formData, serviceType: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                 >
+                  <option value="" disabled>Select labour specialisation</option>
                   {LABOUR_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>

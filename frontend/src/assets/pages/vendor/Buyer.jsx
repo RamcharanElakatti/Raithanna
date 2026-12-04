@@ -2,8 +2,8 @@ import { buyerOrderApi, notificationMessageApi, userApi } from '../../../service
 import { getCurrentUser, setCurrentUser, initAuthSession, AUTH_CHANGE_EVENT } from '../../../services/authSession.js';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Apple, CalendarDays, ClipboardList, MapPin, PackageCheck,
-  Search, ShoppingBasket, Wheat, X
+  Apple, CalendarDays, CheckCircle2, ClipboardList, MapPin, PackageCheck,
+  Search, ShoppingBasket, Truck, Wheat, X, XCircle
 } from 'lucide-react';
 import {
   BUSINESS_LISTING_UPDATED_EVENT,
@@ -98,6 +98,83 @@ function formatOrderDate(value) {
   return Number.isNaN(date.getTime())
     ? ''
     : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function normalizeOrderStatus(status) {
+  const normalized = String(status || 'Pending').trim().toLowerCase();
+  if (normalized.includes('reject') || normalized.includes('cancel') || normalized.includes('declin')) return 'Rejected';
+  if (normalized.includes('deliver') || normalized.includes('complet') || normalized.includes('resolved')) return 'Completed';
+  if (normalized.includes('dispatch') || normalized.includes('transit') || normalized.includes('ship')) return 'Dispatched';
+  if (normalized.includes('accept') || normalized.includes('confirm') || normalized.includes('approve')) return 'Accepted';
+  return 'Pending';
+}
+
+function OrderProgress({ status, orderDate }) {
+  const normalizedStatus = normalizeOrderStatus(status);
+  const steps = [
+    { label: 'Order placed', icon: ShoppingBasket },
+    { label: 'Farmer confirmed', icon: CheckCircle2 },
+    { label: 'Dispatched', icon: Truck },
+    { label: 'Delivered', icon: PackageCheck },
+  ];
+  const activeStep = {
+    Pending: 0,
+    Accepted: 1,
+    Dispatched: 2,
+    Completed: 3,
+  }[normalizedStatus] ?? 0;
+  const isRejected = normalizedStatus === 'Rejected';
+
+  return (
+    <div className="mt-4" aria-label={`Order progress: ${normalizedStatus}`}>
+      <ol className="grid grid-cols-4">
+        {steps.map(({ label, icon: Icon }, index) => {
+          const isDone = !isRejected && index <= activeStep;
+          const isRejectedStep = isRejected && index === 1;
+          return (
+            <li className="relative flex flex-col items-center text-center" key={label}>
+              {index > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute right-1/2 top-4 h-0.5 w-full ${
+                    isDone ? 'bg-green-500' : 'bg-gray-200'
+                  }`}
+                />
+              )}
+              <span
+                className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full ${
+                  isRejectedStep
+                    ? 'bg-red-100 text-red-700'
+                    : isDone
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-gray-100 text-gray-400'
+                }`}
+              >
+                {isRejectedStep
+                  ? <XCircle aria-hidden="true" className="h-4 w-4" />
+                  : <Icon aria-hidden="true" className="h-4 w-4" />}
+              </span>
+              <span className={`mt-2 text-[10px] font-semibold sm:text-xs ${
+                isRejectedStep ? 'text-red-700' : isDone ? 'text-green-800' : 'text-gray-500'
+              }`}>
+                {isRejectedStep ? 'Rejected' : label}
+              </span>
+              {index === 0 && orderDate && (
+                <span className="mt-1 text-[9px] text-gray-500 sm:text-[10px]">
+                  {formatOrderDate(orderDate)}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {isRejected && (
+        <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
+          The farmer declined or cancelled this order.
+        </p>
+      )}
+    </div>
+  );
 }
 
 export default function Buyer() {
@@ -335,13 +412,14 @@ export default function Buyer() {
               <p className="mt-4 max-w-2xl text-sm leading-7 text-gray-600 sm:text-base">
                 Browse produce listed by farmers, compare quality and prices, then order directly from the grower.
               </p>
-              <div className="mt-5 flex flex-wrap gap-2">
+              <ul className="mt-5 grid gap-2 text-sm text-gray-700 sm:grid-cols-2 lg:grid-cols-4">
                 {['Farmer-listed produce', 'Direct orders', 'Transparent prices', 'Local harvests'].map((label) => (
-                  <span key={label} className="rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-900">
-                    {label}
-                  </span>
+                  <li key={label} className="flex items-center gap-2">
+                    <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+                    <span>{label}</span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
             <div className="relative h-56 overflow-hidden rounded-3xl border border-gray-100 shadow-lg sm:h-64">
               <img
@@ -492,35 +570,42 @@ export default function Buyer() {
                 <p className="mt-1 text-sm text-gray-500">Your farmer orders will appear here.</p>
               </div>
             ) : myOrders.map((order) => (
-              <article key={order.orderId} className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-bold text-gray-900">
-                    {order.listing.crop} — {order.listing.variety || order.listing.crop}
-                  </p>
-                  <p className="mt-1 text-xs text-gray-600">
-                    {order.requestType ? 'Request' : 'Order'} {order.orderId} · {order.quantity} {order.unit} · {order.offer}
-                  </p>
-                  {order.requestType ? (
-                    <>
-                      <p className="mt-1 text-xs text-gray-500">Sent to agent team · Delivery: {order.location}</p>
-                      {order.details && <p className="mt-1 text-xs text-gray-500">{order.details}</p>}
-                    </>
-                  ) : (
-                    <>
-                      <p className="mt-1 text-xs text-gray-500">Farmer: {order.listing.farmerName || 'Local Farmer'}</p>
-                      {order.orderDate && (
-                        <p className="mt-1 text-xs text-gray-500">Requested delivery: {formatOrderDate(order.orderDate)}</p>
-                      )}
-                    </>
-                  )}
+              <article key={order.orderId} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <p className="font-bold text-gray-900">
+                      {order.listing?.crop || order.cropName || 'Farm produce'} — {order.listing?.variety || order.listing?.crop || order.cropName || 'Produce'}
+                    </p>
+                    <p className="mt-1 text-xs text-gray-600">
+                      {order.requestType ? 'Request' : 'Order'} {order.orderId} · {order.quantity} {order.unit} · {order.offer}
+                    </p>
+                    {order.requestType ? (
+                      <>
+                        <p className="mt-1 text-xs text-gray-500">Sent to agent team · Delivery: {order.location}</p>
+                        {order.details && <p className="mt-1 text-xs text-gray-500">{order.details}</p>}
+                      </>
+                    ) : (
+                      <>
+                        <p className="mt-1 text-xs text-gray-500">Farmer: {order.listing?.farmerName || 'Local Farmer'}</p>
+                        {order.orderDate && (
+                          <p className="mt-1 text-xs text-gray-500">Requested delivery: {formatOrderDate(order.orderDate)}</p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-bold ${
+                    normalizeOrderStatus(order.status) === 'Completed'
+                      ? 'bg-green-100 text-green-800'
+                      : normalizeOrderStatus(order.status) === 'Accepted'
+                        ? 'bg-blue-100 text-blue-800'
+                        : normalizeOrderStatus(order.status) === 'Dispatched'
+                          ? 'bg-purple-100 text-purple-800'
+                          : normalizeOrderStatus(order.status) === 'Rejected'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-amber-100 text-amber-800'
+                  }`}>{normalizeOrderStatus(order.status)}</span>
                 </div>
-                <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-bold ${
-                  String(order.status).toLowerCase() === 'accepted'
-                    ? 'bg-green-100 text-green-800'
-                    : String(order.status).toLowerCase() === 'rejected'
-                      ? 'bg-red-100 text-red-800'
-                      : 'bg-amber-100 text-amber-800'
-                }`}>{order.status}</span>
+                <OrderProgress status={order.status} orderDate={order.orderDate || order.createdAt} />
               </article>
             ))}
           </section>

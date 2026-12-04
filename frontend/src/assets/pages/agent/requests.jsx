@@ -290,6 +290,19 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
     }))
   }
 
+  function updateBasicRequirement(requirement, nameField, field, value) {
+    setRequirementDetails((current) => {
+      const existing = current[requirement]
+      const details = existing && typeof existing === 'object' && !Array.isArray(existing)
+        ? existing
+        : { [nameField]: typeof existing === 'string' ? existing : '', cost: '' }
+      return {
+        ...current,
+        [requirement]: { ...details, [field]: value },
+      }
+    })
+  }
+
   async function notifySupplier(requirement) {
     if (/farm\s*machines?|machinery/i.test(requirement)) {
       const farmerId = request.farmerId ? String(request.farmerId) : ''
@@ -486,8 +499,18 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
         return
       }
 
-      const fencingDetails = requirementDetails[requirement]?.trim() || ''
-      const serviceName = fencingDetails.split(/[,;\n]/)[0].trim() || 'Fencing service'
+      const savedFencingDetails = requirementDetails[requirement]
+      const fencingType = typeof savedFencingDetails === 'string'
+        ? savedFencingDetails.trim()
+        : String(savedFencingDetails?.fencingType || '').trim()
+      const fencingCost = typeof savedFencingDetails === 'object' && savedFencingDetails
+        ? String(savedFencingDetails.cost || '').trim()
+        : ''
+      const serviceName = fencingType.split(/[,;\n]/)[0].trim() || 'Fencing service'
+      const fencingDescription = [
+        fencingType ? `Fencing type: ${fencingType}` : '',
+        fencingCost ? `Estimated cost: ₹${fencingCost}` : '',
+      ].filter(Boolean).join(' · ')
       const fencingRequest = {
         requestId: `agent-fencing-${request.id}`,
         sourceRequestId: request.id,
@@ -496,7 +519,9 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
         productName: serviceName,
         serviceName,
         fencingType: serviceName,
-        description: fencingDetails || `Fencing requested for ${request.crop || 'the farmer crop need'}.`,
+        description: fencingDescription || `Fencing requested for ${request.crop || 'the farmer crop need'}.`,
+        estimatedCost: fencingCost,
+        price: Number(fencingCost) || 0,
         quantity: 'As requested',
         unit: 'project',
         date: request.requestedDate || '',
@@ -763,6 +788,10 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
                 const isWaterTreatment = /^water\s+(?:testing|treatments?)$/i.test(
                   requirement,
                 )
+                const isFencingRequirement = /fencing/i.test(requirement)
+                const basicRequirementNameField = isWaterTreatment
+                  ? 'irrigationType'
+                  : 'fencingType'
                 const displayRequirement = isWaterTreatment
                   ? 'Water Treatments'
                   : requirement
@@ -771,6 +800,17 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
                 const items = isMachineRequirement
                   ? machineItems
                   : supplyItems[requirement] || [{ name: '', cost: '' }]
+                const savedBasicDetails = requirementDetails[requirement]
+                const basicDetails = savedBasicDetails &&
+                  typeof savedBasicDetails === 'object' &&
+                  !Array.isArray(savedBasicDetails)
+                  ? savedBasicDetails
+                  : {
+                      [basicRequirementNameField]: typeof savedBasicDetails === 'string'
+                        ? savedBasicDetails
+                        : '',
+                      cost: '',
+                    }
 
                 return (
                   <article
@@ -793,7 +833,48 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
                       </span>
                     )}
                   </div>
-                  {hasItemFields ? (
+                  {isWaterTreatment || isFencingRequirement ? (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <label className="block text-[10px] font-semibold text-[#526057]">
+                        {isWaterTreatment ? 'Irrigation / treatment type' : 'Fencing type'}
+                        <input
+                          className="mt-1 w-full rounded-lg border border-[#dfe5e1] p-2 text-xs font-normal outline-none focus:border-[#39895b]"
+                          onChange={(event) =>
+                            updateBasicRequirement(
+                              requirement,
+                              basicRequirementNameField,
+                              basicRequirementNameField,
+                              event.target.value,
+                            )
+                          }
+                          placeholder={isWaterTreatment
+                            ? 'e.g. Drip irrigation'
+                            : 'e.g. Chain-link or barbed-wire fencing'}
+                          type="text"
+                          value={basicDetails[basicRequirementNameField] || ''}
+                        />
+                      </label>
+                      <label className="block text-[10px] font-semibold text-[#526057]">
+                        Cost (₹)
+                        <input
+                          className="mt-1 w-full rounded-lg border border-[#dfe5e1] p-2 text-xs font-normal outline-none focus:border-[#39895b]"
+                          min="0"
+                          onChange={(event) =>
+                            updateBasicRequirement(
+                              requirement,
+                              basicRequirementNameField,
+                              'cost',
+                              event.target.value,
+                            )
+                          }
+                          placeholder="Enter cost"
+                          step="0.01"
+                          type="number"
+                          value={basicDetails.cost || ''}
+                        />
+                      </label>
+                    </div>
+                  ) : hasItemFields ? (
                     <div className="mt-3 space-y-2">
                       {items.map((item, index) => (
                         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.6fr)_auto]" key={index}>
@@ -875,9 +956,7 @@ function RequestDetails({ request, onBack, onSave, acceptedSuppliers }) {
                         className="mt-3 block text-[10px] font-semibold text-[#526057]"
                         htmlFor={`requirement-${request.id}-${requirement}`}
                       >
-                        {isWaterTreatment
-                          ? 'Water treatment type, quantity and preferred brand'
-                          : `${requirement} type, quantity and preferred brand`}
+                        {`${requirement} type, quantity and preferred brand`}
                       </label>
                       <textarea
                         className="mt-1.5 w-full rounded-lg border border-[#dfe5e1] p-2 text-[10px] outline-none focus:border-[#39895b]"
@@ -1173,6 +1252,7 @@ export default function AgentRequests() {
   const [requests, setRequests] = useState(() => getAgentRequests(currentUser?.id))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [detailProgressError, setDetailProgressError] = useState('')
   const [acceptedSupplierResponses, setAcceptedSupplierResponses] = useState(() => new Map())
 
   useEffect(() => {
@@ -1343,18 +1423,71 @@ export default function AgentRequests() {
       })
   }
 
+  async function openRequestDetails(request) {
+    setSelectedRequestId(request.id)
+    setDetailProgressError('')
+    if (request.category !== 'Crop Support' || !request.farmerCropNeedId) return
+
+    try {
+      const response = await agentApi.getFarmerCropNeeds()
+      const cropNeeds = response?.data || (Array.isArray(response) ? response : [])
+      if (!Array.isArray(cropNeeds)) {
+        throw new Error('The farmer crop needs response was not a list.')
+      }
+
+      const cropNeed = cropNeeds.find(
+        (need) => String(need.id) === String(request.farmerCropNeedId),
+      )
+      if (!cropNeed) {
+        throw new Error('Could not find the crop need linked to this request.')
+      }
+
+      if (!cropNeed.progress?.agentNotified) {
+        await agentApi.createFarmerCropNeed({
+          ...cropNeed,
+          progress: {
+            ...cropNeed.progress,
+            agentNotified: true,
+          },
+        })
+      }
+
+      if (!request.progress?.agentNotified) {
+        const savedRequest = await updateRequest(request.id, {
+          progress: {
+            ...request.progress,
+            agentNotified: true,
+          },
+        })
+        if (!savedRequest) {
+          throw new Error('Could not save the agent request progress.')
+        }
+      }
+    } catch (error) {
+      console.error('Unable to mark the crop-help request as viewed by an agent.', error)
+      setDetailProgressError('Agent notification progress could not be updated. Please try again.')
+    }
+  }
+
   return (
     <>
       <AgentSidebar />
       <main className="ml-[288px] min-h-[calc(100vh-76px)] bg-[#f6f8f6] px-4 py-8 text-[#183b27] sm:px-6 lg:px-8 max-[760px]:ml-[288px] max-[760px]:min-h-[calc(100vh-110px)] max-[520px]:ml-[184px]">
         <div className="mx-auto max-w-[1200px]">
           {selectedRequest ? (
-            <RequestDetails
-              onBack={() => setSelectedRequestId(null)}
-              onSave={updateRequest}
-              request={selectedRequest}
-              acceptedSuppliers={acceptedSupplierResponses.get(String(selectedRequest.id))}
-            />
+            <>
+              {detailProgressError && (
+                <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800" role="alert">
+                  {detailProgressError}
+                </p>
+              )}
+              <RequestDetails
+                onBack={() => setSelectedRequestId(null)}
+                onSave={updateRequest}
+                request={selectedRequest}
+                acceptedSuppliers={acceptedSupplierResponses.get(String(selectedRequest.id))}
+              />
+            </>
           ) : (
             <>
           <header>
@@ -1537,7 +1670,7 @@ export default function AgentRequests() {
                         <td className="px-4 py-3">
                           <button
                             className="rounded-lg border border-[#dfe5e1] px-3 py-2 text-[10px] font-semibold text-[#405247] hover:bg-[#f5f8f5]"
-                            onClick={() => setSelectedRequestId(request.id)}
+                            onClick={() => openRequestDetails(request)}
                             type="button"
                           >
                             Details

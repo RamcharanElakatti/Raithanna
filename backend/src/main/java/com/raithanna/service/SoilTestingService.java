@@ -6,10 +6,12 @@ import com.raithanna.exception.ResourceNotFoundException;
 import com.raithanna.repository.SoilTestReportRepository;
 import com.raithanna.repository.SoilTestRequestRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -80,5 +82,23 @@ public class SoilTestingService {
             });
         }
         return saved;
+    }
+
+    public SoilTestReport updateReportDocument(String reportId, String documentUrl, String documentName) {
+        @NonNull String normalizedReportId = Objects.requireNonNull(reportId, "A soil test report ID is required.").trim();
+        if (normalizedReportId.isBlank()) {
+            throw new IllegalArgumentException("A soil test report ID is required.");
+        }
+        if (documentUrl == null || documentUrl.isBlank()) {
+            throw new IllegalArgumentException("A soil report document URL is required.");
+        }
+
+        SoilTestReport report = reportRepository.findById(normalizedReportId)
+                .orElseThrow(() -> new ResourceNotFoundException("Soil test report not found: " + reportId));
+        report.setDocumentUrl(documentUrl.trim());
+        report.setDocumentName(documentName == null || documentName.isBlank()
+                ? "Soil test report document"
+                : documentName.trim());
+        return reportRepository.save(report);
     }
 }

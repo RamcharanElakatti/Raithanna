@@ -116,6 +116,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/soil-tests/reports")
                     .hasAnyRole("FARMER", "TENANT_FARMER", "LANDOWNER", "SOIL_TESTER", "AGENT", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/soil-tests/reports").hasAnyRole("SOIL_TESTER", "ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/soil-tests/reports/*/document").hasAnyRole("SOIL_TESTER", "ADMIN")
 
                 // Buyer Orders & Shared Authenticated APIs
                 .requestMatchers(HttpMethod.POST, "/api/buyer-orders")

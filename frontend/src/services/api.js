@@ -24,6 +24,57 @@ export function resolveUploadedFileUrl(url) {
   return new URL(fileUrl, `${new URL(API_BASE_URL).origin}/`).href;
 }
 
+const SOIL_REPORT_DOCUMENTS_STORAGE_KEY = 'raithanna-soil-report-documents';
+
+function readSoilReportDocuments() {
+  const savedDocuments = window.localStorage.getItem(SOIL_REPORT_DOCUMENTS_STORAGE_KEY);
+  if (!savedDocuments) return {};
+
+  let documents;
+  try {
+    documents = JSON.parse(savedDocuments);
+  } catch (error) {
+    console.error('Unable to read saved soil report document links.', error);
+    throw new Error('Saved soil report document links could not be read.');
+  }
+
+  if (!documents || typeof documents !== 'object' || Array.isArray(documents)) {
+    throw new Error('Saved soil report document links have an invalid format.');
+  }
+  return documents;
+}
+
+export function saveSoilReportDocument(requestId, document) {
+  const key = String(requestId || '').trim();
+  const url = String(document?.url || '').trim();
+  if (!key || !url) {
+    throw new Error('A soil-test request and uploaded document URL are required.');
+  }
+
+  const documents = readSoilReportDocuments();
+  documents[key] = {
+    url,
+    name: String(document.name || 'Soil test report document'),
+  };
+  window.localStorage.setItem(SOIL_REPORT_DOCUMENTS_STORAGE_KEY, JSON.stringify(documents));
+}
+
+export function getSoilReportDocument(requestId) {
+  const key = String(requestId || '').trim();
+  if (!key || typeof window === 'undefined') return null;
+
+  const document = readSoilReportDocuments()[key];
+  if (!document) return null;
+  if (typeof document.url !== 'string' || !document.url.trim()) {
+    throw new Error('The saved soil report document link is invalid.');
+  }
+
+  return {
+    documentUrl: resolveUploadedFileUrl(document.url),
+    documentName: String(document.name || 'Soil test report document'),
+  };
+}
+
 let inMemoryToken = null;
 
 export function setAuthToken(token) {
@@ -59,6 +110,21 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+export async function downloadUploadedFile(fileUrl, fileName) {
+  const url = resolveUploadedFileUrl(fileUrl);
+  if (!url) throw new Error('The uploaded file URL is missing.');
+
+  const blob = await api.get(url, { responseType: 'blob' });
+  const downloadUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = downloadUrl;
+  link.download = fileName || 'soil-test-report';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+}
 
 // 1. Authentication APIs
 export const authApi = {
@@ -128,11 +194,15 @@ export const businessListingApi = {
 // 5. Soil Testing APIs
 export const soilTestingApi = {
   getRequests: () => api.get('/soil-tests/requests'),
+  getFarmerRequests: (farmerPhone) => api.get(
+    `/soil-tests/requests/farmer/${encodeURIComponent(farmerPhone)}`,
+  ),
   createRequest: (data) => api.post('/soil-tests/requests', data),
   acceptRequest: (id, testerId) => api.put(`/soil-tests/requests/${id}/accept`, testerId ? { testerId } : {}),
   rejectRequest: (id, testerId) => api.put(`/soil-tests/requests/${id}/reject`, testerId ? { testerId } : {}),
   getReports: () => api.get('/soil-tests/reports'),
   createReport: (data) => api.post('/soil-tests/reports', data),
+  updateReportDocument: (id, data) => api.patch(`/soil-tests/reports/${id}/document`, data),
 };
 
 // 6. Crop Disease APIs

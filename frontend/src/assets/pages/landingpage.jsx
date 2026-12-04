@@ -163,6 +163,29 @@ function LandingPage() {
     return () => window.clearInterval(intervalId)
   }, [])
 
+  useEffect(() => {
+    const revealElements = document.querySelectorAll('.scroll-reveal')
+    if (!('IntersectionObserver' in window)) {
+      revealElements.forEach((element) => element.classList.add('is-visible'))
+      return undefined
+    }
+
+    const observer = new IntersectionObserver(
+      (entries, currentObserver) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible')
+            currentObserver.unobserve(entry.target)
+          }
+        })
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -32px 0px' },
+    )
+
+    revealElements.forEach((element) => observer.observe(element))
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <main>
       <section className="relative min-h-[500px] overflow-visible bg-[#23492d] max-[760px]:min-h-[760px]">
@@ -179,7 +202,7 @@ function LandingPage() {
         ))}
         <div className="absolute inset-0 bg-gradient-to-r from-[#f4f1df]/90 via-[#e6e3d4]/55 to-transparent" />
         <div className="relative mx-auto flex min-h-[500px] w-full max-w-[1200px] flex-col justify-between px-8 pb-7 pt-9 max-[760px]:min-h-[760px] max-[760px]:px-6 max-[760px]:pb-6 max-[760px]:pt-8">
-          <div className="max-w-[620px]">
+          <div className="max-w-[620px] scroll-reveal">
             <h1 className="text-4xl font-bold leading-[1.14] tracking-tight sm:text-5xl">
               <span className="text-[#064e32]">Building a Smarter</span>
               <span className="block text-white drop-shadow-[0_2px_5px_rgba(0,0,0,0.65)]">
@@ -205,7 +228,7 @@ function LandingPage() {
 
       <section id="services" className="scroll-mt-[76px] bg-[#f5f8f6] px-6 pb-16 pt-28 sm:pb-20 sm:pt-32">
         <div className="mx-auto max-w-[1200px]">
-          <div className="mx-auto mb-9 max-w-xl text-center">
+          <div className="mx-auto mb-9 max-w-xl text-center scroll-reveal">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#39895b]">
               What we offer
             </p>
@@ -219,10 +242,11 @@ function LandingPage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {services.map((service) => (
+            {services.map((service, index) => (
               <article
-                className="group flex flex-col overflow-hidden rounded-lg border border-[#dce2de] bg-white transition duration-200 hover:-translate-y-1 hover:shadow-[0_8px_24px_rgba(27,72,43,0.12)]"
+                className="group scroll-reveal flex flex-col overflow-hidden rounded-lg border border-[#dce2de] bg-white transition duration-200 hover:-translate-y-1 hover:shadow-[0_8px_24px_rgba(27,72,43,0.12)]"
                 key={service.number}
+                style={{ transitionDelay: `${(index % 4) * 80}ms` }}
               >
                 <div className="h-36 overflow-hidden">
                   <img
@@ -255,7 +279,7 @@ function LandingPage() {
         <div className="pointer-events-none absolute -left-10 top-8 h-36 w-36 rounded-full bg-[#d6f1dc]/50 blur-3xl" />
         <div className="pointer-events-none absolute -right-10 top-24 h-40 w-40 rounded-full bg-[#d9f4f4]/60 blur-3xl" />
         <div className="relative mx-auto max-w-[1400px]">
-          <div className="mx-auto mb-12 max-w-3xl text-center">
+          <div className="mx-auto mb-12 max-w-3xl text-center scroll-reveal">
             <div className="flex items-center justify-center gap-3">
               <span className="hidden h-[2px] w-12 bg-[#55a861] sm:block" />
               <svg
@@ -292,7 +316,7 @@ function LandingPage() {
           </div>
 
           <div className="grid items-center gap-8 lg:grid-cols-[1fr_auto_1fr_auto_1fr] lg:gap-5">
-            <article className="grid items-center gap-5 sm:grid-cols-[minmax(160px,1fr)_1fr]">
+            <article className="scroll-reveal grid items-center gap-5 sm:grid-cols-[minmax(160px,1fr)_1fr]">
               <div className="relative mx-auto aspect-square w-full max-w-[250px] overflow-hidden rounded-full border-[8px] border-white shadow-[0_8px_24px_rgba(27,72,43,0.16)]">
                 <img
                   className="h-full w-full object-cover"
@@ -332,7 +356,7 @@ function LandingPage() {
               <path d="M2 12h54m-9-9 9 9-9 9" />
             </svg>
 
-            <article className="grid items-center gap-5 sm:grid-cols-[minmax(180px,1fr)_1fr]">
+            <article className="scroll-reveal grid items-center gap-5 sm:grid-cols-[minmax(180px,1fr)_1fr]">
               <div className="mx-auto w-full max-w-[250px] rounded-[30px] border-[7px] border-[#173e35] bg-white p-2 shadow-[0_8px_24px_rgba(27,72,43,0.18)]">
                 <div className="flex h-10 items-center justify-between rounded-t-[18px] bg-[#16834a] px-3 text-xs font-semibold text-white">
                   <span>◈ Raithanna</span>
@@ -388,7 +412,7 @@ function LandingPage() {
               <path d="M2 12h54m-9-9 9 9-9 9" />
             </svg>
 
-            <article className="grid items-center gap-5 sm:grid-cols-[minmax(160px,1fr)_1fr]">
+            <article className="scroll-reveal grid items-center gap-5 sm:grid-cols-[minmax(160px,1fr)_1fr]">
               <div className="relative mx-auto aspect-square w-full max-w-[250px] overflow-hidden rounded-full border-[8px] border-white shadow-[0_8px_24px_rgba(27,72,43,0.16)]">
                 <img
                   className="h-full w-full object-cover"
@@ -421,7 +445,7 @@ function LandingPage() {
 
       <section className="bg-[#f2fae9] px-6 py-10 sm:py-12">
         <div className="mx-auto max-w-[1200px]">
-          <div className="mb-6 flex items-center justify-center gap-3">
+          <div className="mb-6 flex items-center justify-center gap-3 scroll-reveal">
             <svg aria-hidden="true" className="h-5 w-10 text-[#55a936]" viewBox="0 0 40 20" fill="none">
               <path d="M1 10h14m10 0h14" stroke="currentColor" strokeWidth="1.5" />
               <path d="M17 10c0-5 3-8 9-8-1 6-4 9-9 9m2-6 7 9" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -476,10 +500,11 @@ function LandingPage() {
                   </>
                 ),
               },
-            ].map(({ label, icon }) => (
+            ].map(({ label, icon }, index) => (
               <article
-                className="flex min-h-[76px] items-center gap-3 rounded-xl border border-[#e5e8d8] bg-gradient-to-br from-[#fbfaec] to-[#f6f5e5] px-4 py-3 shadow-[0_2px_5px_rgba(27,72,43,0.06)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_7px_18px_rgba(27,72,43,0.12)] sm:px-5"
+                className="scroll-reveal flex min-h-[76px] items-center gap-3 rounded-xl border border-[#e5e8d8] bg-gradient-to-br from-[#fbfaec] to-[#f6f5e5] px-4 py-3 shadow-[0_2px_5px_rgba(27,72,43,0.06)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_7px_18px_rgba(27,72,43,0.12)] sm:px-5"
                 key={label}
+                style={{ transitionDelay: `${index * 80}ms` }}
               >
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center text-[#45a82c]">
                   <svg

@@ -8,7 +8,6 @@ import {
   FENCING_VENDOR_REQUESTS_USER_ID,
 } from '../../../services/notificationRecipients.js';
 
-const USER_STORAGE_KEY = 'raithannaUser';
 const fencingImage = 'https://images.pexels.com/photos/36721050/pexels-photo-36721050.jpeg?auto=compress&cs=tinysrgb&w=1200';
 const FENCING_TYPES = [
   'Barbed Wire Fencing',
@@ -368,18 +367,18 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
 
   const [formData, setFormData] = useState({
     serviceName: '',
-    fencingType: FENCING_TYPES[0],
-    price: 48,
-    priceUnit: FENCING_PRICE_UNITS[0],
-    wireGauge: '12x14 Gauge High-Tensile GI Wire',
-    postType: POST_TYPES[0],
-    postSpacing: '10 ft spacing, 6 ft installed height',
-    coatingType: COATING_TYPES[0],
+    fencingType: '',
+    price: '',
+    priceUnit: '',
+    wireGauge: '',
+    postType: '',
+    postSpacing: '',
+    coatingType: '',
     solarSpecs: '',
-    installationTurnaround: '3-4 Days for 5 Acres',
-    warrantyPeriod: '5 Years Manufacturer Warranty',
-    maintenanceDetails: '2 Free Post-Installation Tightening Visits',
-    serviceCoverage: vendorProfile?.mandal || 'Moinabad & surrounding mandals',
+    installationTurnaround: '',
+    warrantyPeriod: '',
+    maintenanceDetails: '',
+    serviceCoverage: '',
     imageUrl: '',
     description: '',
   });
@@ -500,18 +499,18 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
     setEditingItem(null);
     setFormData({
       serviceName: '',
-      fencingType: FENCING_TYPES[0],
-      price: 48,
-      priceUnit: FENCING_PRICE_UNITS[0],
-      wireGauge: '12x14 Gauge High-Tensile GI Wire',
-      postType: POST_TYPES[0],
-      postSpacing: '10 ft spacing, 6 ft installed height',
-      coatingType: COATING_TYPES[0],
+      fencingType: '',
+      price: '',
+      priceUnit: '',
+      wireGauge: '',
+      postType: '',
+      postSpacing: '',
+      coatingType: '',
       solarSpecs: '',
-      installationTurnaround: '3-4 Days for 5 Acres',
-      warrantyPeriod: '5 Years Manufacturer Warranty',
-      maintenanceDetails: '2 Free Post-Installation Tightening Visits',
-      serviceCoverage: vendorProfile?.mandal || 'Moinabad & surrounding mandals',
+      installationTurnaround: '',
+      warrantyPeriod: '',
+      maintenanceDetails: '',
+      serviceCoverage: '',
       imageUrl: '',
       description: '',
     });
@@ -522,18 +521,18 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
     setEditingItem(item);
     setFormData({
       serviceName: item.serviceName || '',
-      fencingType: item.fencingType || item.serviceType || FENCING_TYPES[0],
-      price: item.price || item.basePrice || 48,
-      priceUnit: item.priceUnit || FENCING_PRICE_UNITS[0],
-      wireGauge: item.wireGauge || (item.materialSpecs?.split(',')?.[0]?.trim()) || '12x14 Gauge GI',
-      postType: item.postType || POST_TYPES[0],
-      postSpacing: item.postSpacing || '10 ft spacing, 6 ft height',
-      coatingType: item.coatingType || COATING_TYPES[0],
+      fencingType: item.fencingType || item.serviceType || '',
+      price: item.price ?? item.basePrice ?? '',
+      priceUnit: item.priceUnit || '',
+      wireGauge: item.wireGauge || item.materialSpecs?.split(',')?.[0]?.trim() || '',
+      postType: item.postType || '',
+      postSpacing: item.postSpacing || '',
+      coatingType: item.coatingType || '',
       solarSpecs: item.solarSpecs || '',
-      installationTurnaround: item.installationTurnaround || '3-4 Days',
-      warrantyPeriod: item.warrantyPeriod || '5 Years Warranty',
-      maintenanceDetails: item.maintenanceDetails || 'Free inspection checkups',
-      serviceCoverage: item.serviceCoverage || vendorProfile?.mandal || 'Moinabad',
+      installationTurnaround: item.installationTurnaround || '',
+      warrantyPeriod: item.warrantyPeriod || '',
+      maintenanceDetails: item.maintenanceDetails || '',
+      serviceCoverage: item.serviceCoverage || '',
       imageUrl: item.imageUrl || '',
       description: item.description || '',
     });
@@ -830,7 +829,6 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
 
   // Stats
   const totalPackages = services.length;
-  const pendingRequests = displayedRequests.filter((r) => String(r.status || '').toLowerCase() === 'pending').length;
   const activeInstallations = displayedRequests.filter((r) => String(r.status || '').toLowerCase() === 'accepted').length;
   const completedJobs = requests.filter((r) => String(r.status || '').toLowerCase() === 'completed').length;
 
@@ -844,11 +842,11 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
     return true;
   });
 
-  const isSolarType = formData.fencingType.toLowerCase().includes('solar') || formData.fencingType.toLowerCase().includes('electric');
+  const isSolarType = (formData.fencingType || '').toLowerCase().includes('solar') || (formData.fencingType || '').toLowerCase().includes('electric');
   const ownerName = vendorProfile?.ownerName || vendorProfile?.fullName || vendorProfile?.name || 'Name not provided';
   const businessName = vendorProfile?.businessName || 'Company name not set';
   const location = vendorProfile?.mandal || 'Location not provided';
-  const categoryName = 'Fencing Services';
+  const categoryName = 'Fencing Services Provider';
 
   return (
     <div className="space-y-8">
@@ -1179,7 +1177,7 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 pt-4 text-xs">
+            <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4 pt-4 text-xs">
               {/* Section 1: Basic Information */}
               <div className="space-y-3">
                 <h4 className="font-bold text-gray-800 uppercase tracking-wider text-[11px] text-emerald-800">
@@ -1201,10 +1199,12 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">Fencing Type *</label>
                     <select
+                      required
                       value={formData.fencingType}
                       onChange={(e) => setFormData({ ...formData, fencingType: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="" disabled>Select fencing type</option>
                       {FENCING_TYPES.map((t) => (
                         <option key={t} value={t}>{t}</option>
                       ))}
@@ -1245,10 +1245,12 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">Pricing Unit *</label>
                     <select
+                      required
                       value={formData.priceUnit}
                       onChange={(e) => setFormData({ ...formData, priceUnit: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="" disabled>Select pricing unit</option>
                       {FENCING_PRICE_UNITS.map((u) => (
                         <option key={u} value={u}>{u}</option>
                       ))}
@@ -1256,7 +1258,9 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
                   </div>
                 </div>
                 <p className="text-[11px] font-semibold text-emerald-800">
-                  Display Rate: ₹{formData.price || 0} / {formData.priceUnit}
+                  {formData.price && formData.priceUnit
+                    ? `Display Rate: ₹${formData.price} / ${formData.priceUnit}`
+                    : 'Enter a price and unit to preview the rate.'}
                 </p>
               </div>
 
@@ -1280,10 +1284,12 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
                   <div>
                     <label className="block font-semibold text-gray-700 mb-1">Post / Pillar Type *</label>
                     <select
+                      required
                       value={formData.postType}
                       onChange={(e) => setFormData({ ...formData, postType: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="" disabled>Select post / pillar type</option>
                       {POST_TYPES.map((p) => (
                         <option key={p} value={p}>{p}</option>
                       ))}
@@ -1309,6 +1315,7 @@ export function FencingVendor({ user, vendorProfile, requests = [], onUpdateRequ
                       onChange={(e) => setFormData({ ...formData, coatingType: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                     >
+                      <option value="">Select coating</option>
                       {COATING_TYPES.map((c) => (
                         <option key={c} value={c}>{c}</option>
                       ))}

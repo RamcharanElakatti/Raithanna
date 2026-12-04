@@ -1,4 +1,9 @@
-import { soilTestingApi } from '../../../services/api.js';
+import {
+  resolveUploadedFileUrl,
+  saveSoilReportDocument,
+  soilTestingApi,
+  vendorServiceApi,
+} from '../../../services/api.js';
 import { getCurrentUser } from '../../../services/authSession.js';
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -59,16 +64,81 @@ export async function rejectFarmerRequest(requestId) {
   return response?.data || response
 }
 
+function getDocumentValidationError(documentFile) {
+  if (documentFile.size > 25 * 1024 * 1024) {
+    return 'Choose a soil-test document that is 25 MB or smaller.'
+  }
+  if (!/\.(pdf|docx?|png|jpe?g)$/i.test(documentFile.name)) {
+    return 'Choose a PDF, Word, PNG, or JPEG document.'
+  }
+  return ''
+}
+
+async function uploadSoilReportDocument(documentFile) {
+  const uploadResponse = await vendorServiceApi.uploadFile(documentFile)
+  const uploadedFile = uploadResponse?.data || uploadResponse
+  const uploadedUrl = uploadedFile?.url || uploadedFile?.fileUrl
+  if (!uploadedUrl) {
+    throw new Error('The uploaded soil report document did not return a file URL.')
+  }
+  return {
+    url: uploadedUrl,
+    name: uploadedFile.originalName || documentFile.name,
+  }
+}
+
 export async function saveSoilReport(report) {
+  const { documentFile, ...reportDetails } = report
+  const documentDetails = documentFile?.size > 0
+    ? await uploadSoilReportDocument(documentFile)
+    : null
+
   const payload = {
-    ...report,
+    ...reportDetails,
     requestId: report.acceptedTestId || report.requestId || '',
     recommendation: report.recommendation ?? report.recommendations ?? '',
+    ...(documentDetails
+      ? {
+          documentUrl: documentDetails.url,
+          documentName: documentDetails.name,
+        }
+      : {}),
     status: 'Completed',
   }
   const response = await soilTestingApi.createReport(payload)
+  const savedReport = normalizeReport(response?.data || response)
+  if (documentDetails) {
+    savedReport.documentUrl = resolveUploadedFileUrl(documentDetails.url)
+    savedReport.documentName = documentDetails.name
+    try {
+      saveSoilReportDocument(payload.requestId, documentDetails)
+    } catch (error) {
+      console.error('Soil report document was saved to the backend, but its browser cache could not be updated.', error)
+    }
+  }
   window.dispatchEvent(new Event('raithanna-soil-requests-updated'))
-  return normalizeReport(response?.data || response)
+  return savedReport
+}
+
+export async function attachSoilReportDocument(report, documentFile) {
+  const validationError = getDocumentValidationError(documentFile)
+  if (validationError) throw new Error(validationError)
+
+  const documentDetails = await uploadSoilReportDocument(documentFile)
+  const response = await soilTestingApi.updateReportDocument(report.id, {
+    documentUrl: documentDetails.url,
+    documentName: documentDetails.name,
+  })
+  const savedReport = normalizeReport(response?.data || response)
+  savedReport.documentUrl = resolveUploadedFileUrl(documentDetails.url)
+  savedReport.documentName = documentDetails.name
+  try {
+    saveSoilReportDocument(report.requestId, documentDetails)
+  } catch (error) {
+    console.error('Soil report document was saved to the backend, but its browser cache could not be updated.', error)
+  }
+  window.dispatchEvent(new Event('raithanna-soil-requests-updated'))
+  return savedReport
 }
 
 function SoilTesterLayout({ children, embedded = false }) {
@@ -373,15 +443,65 @@ export function FarmerRequests({ embedded = false, onDataChange }) {
   )
 }
 
+function SoilTestReportForm({ test, isSaving, onClose, onSubmit }) {
+  return (
+    <form className="rounded-xl border border-[#dfe8e2] bg-white p-4 shadow-sm" onSubmit={onSubmit}>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-bold text-[#183b27]">Add Soil Test Report</h2>
+        <button aria-label="Close report form" className="text-lg text-[#64748b] hover:text-[#183b27]" onClick={onClose} type="button">×</button>
+      </div>
+      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">
+        <p className="text-xs text-[#475569]">♙ &nbsp; Farmer: <strong>{test.farmerName}</strong></p>
+        <label className="text-xs font-semibold text-[#334155]">Test Date
+          <input className={inputClass} name="testDate" required type="date" />
+        </label>
+        <p className="text-xs text-[#475569]">♧ &nbsp; Crop: <strong>{test.crop}</strong></p>
+      </div>
+      <h3 className="mb-1 mt-3 text-xs font-bold text-[#334155]">Soil Test Results</h3>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {[
+          ['soilPh', 'pH'],
+          ['nitrogen', 'Nitrogen (N)'],
+          ['phosphorus', 'Phosphorus (P)'],
+          ['potassium', 'Potassium (K)'],
+          ['organicCarbon', 'Organic Carbon'],
+        ].map(([name, label]) => (
+          <label className="text-[11px] font-semibold text-[#425348]" key={name}>{label}
+            <input className={inputClass} name={name} required type="number" step="0.01" />
+          </label>
+        ))}
+      </div>
+      <label className="mt-3 block text-xs font-semibold text-[#334155]">Recommendations
+        <textarea className={`${inputClass} resize-y`} name="recommendations" required rows={2} />
+      </label>
+      <label className="mt-3 block text-xs font-semibold text-[#334155]">Report Document (optional)
+        <input
+          accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+          className={inputClass}
+          name="document"
+          type="file"
+        />
+        <span className="mt-1 block font-normal text-[#64748b]">PDF, Word, PNG, or JPEG; up to 25 MB.</span>
+      </label>
+      <div className="mt-3 flex justify-end">
+        <button className="rounded-md border border-[#238443] px-4 py-2 text-xs font-semibold text-[#176832] hover:bg-[#f1faf2] disabled:opacity-60" disabled={isSaving} type="submit">
+          {isSaving ? 'Saving...' : 'Save & Done'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function AddReports({ embedded = false, onDataChange }) {
   const [tests, setTests] = useState([])
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [uploadingDocumentId, setUploadingDocumentId] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [activeTab, setActiveTab] = useState('pending')
   const [message, setMessage] = useState('')
-  const [showForm, setShowForm] = useState(true)
+  const [showForm, setShowForm] = useState(false)
 
   const refreshData = useCallback(async () => {
     try {
@@ -415,16 +535,28 @@ export function AddReports({ embedded = false, onDataChange }) {
   const pendingTests = tests.filter(({ status }) => (status || '').toLowerCase() !== 'completed')
   const completedTests = tests.filter(({ status }) => (status || '').toLowerCase() === 'completed')
   const visibleTests = activeTab === 'pending' ? pendingTests : completedTests
-  const selectedTest = tests.find(({ id }) => id === selectedId) || pendingTests[0]
+  const selectedTest = tests.find(({ id }) => id === selectedId)
 
   async function handleSave(event) {
     event.preventDefault()
     if (!selectedTest) return
     const formData = new FormData(event.currentTarget)
+    const selectedDocument = formData.get('document')
+    const documentFile = selectedDocument instanceof File && selectedDocument.size > 0
+      ? selectedDocument
+      : null
+    if (documentFile && documentFile.size > 25 * 1024 * 1024) {
+      setMessage('Choose a soil-test document that is 25 MB or smaller.')
+      return
+    }
+    if (documentFile && !/\.(pdf|docx?|png|jpe?g)$/i.test(documentFile.name)) {
+      setMessage('Choose a PDF, Word, PNG, or JPEG document.')
+      return
+    }
 
     setIsSaving(true)
     try {
-      await saveSoilReport({
+      const savedReport = await saveSoilReport({
         acceptedTestId: selectedTest.id,
         farmerName: selectedTest.farmerName,
         location: String(selectedTest.location || '').split(',')[0],
@@ -436,16 +568,34 @@ export function AddReports({ embedded = false, onDataChange }) {
         potassium: formData.get('potassium'),
         organicCarbon: formData.get('organicCarbon'),
         recommendation: String(formData.get('recommendations') || '').trim(),
+        documentFile,
       })
       await refreshData()
       onDataChange?.()
       setActiveTab('completed')
       setShowForm(false)
-      setMessage('Report saved successfully.')
+      setMessage(savedReport.documentWarning || 'Report saved successfully.')
     } catch (error) {
       setMessage(error?.message || 'Unable to save the report.')
     } finally {
       setIsSaving(false)
+    }
+  }
+
+  async function handleAttachDocument(report, documentFile) {
+    if (!documentFile) return
+
+    setUploadingDocumentId(report.id)
+    setMessage('')
+    try {
+      await attachSoilReportDocument(report, documentFile)
+      await refreshData()
+      onDataChange?.()
+      setMessage('Report document uploaded successfully.')
+    } catch (error) {
+      setMessage(error?.message || 'Unable to upload the report document.')
+    } finally {
+      setUploadingDocumentId('')
     }
   }
 
@@ -481,27 +631,68 @@ export function AddReports({ embedded = false, onDataChange }) {
       <div className="mt-3 space-y-2">
         {loading ? (
           <p className="rounded-xl border border-[#e1e9e2] bg-white p-4 text-sm text-[#627266]">Loading tests...</p>
-        ) : visibleTests.map((test) => (
-          <article className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e1e9e2] bg-white p-3 shadow-sm" key={test.id}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff0d6] text-sm font-bold text-[#835724]">
-              {String(test.farmerName || 'Farmer').split(' ').map((part) => part[0]).slice(0, 2).join('')}
-            </span>
-            <div className="min-w-[140px] flex-1">
-              <h2 className="text-sm font-bold text-[#24352a]">{test.farmerName || 'Farmer'}</h2>
-              <p className="mt-1 text-xs font-semibold text-[#475569]">{test.testType || 'Soil Testing'}</p>
-              <p className="mt-1 text-xs text-[#64748b]">⌖ {test.location}</p>
-              <p className="mt-1 text-xs text-[#64748b]">♧ {test.crop}</p>
+        ) : visibleTests.map((test) => {
+          const testReport = reports.find((report) => String(report.requestId) === String(test.id))
+          return (
+            <div className="space-y-2" key={test.id}>
+              <article className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e1e9e2] bg-white p-3 shadow-sm">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff0d6] text-sm font-bold text-[#835724]">
+                  {String(test.farmerName || 'Farmer').split(' ').map((part) => part[0]).slice(0, 2).join('')}
+                </span>
+                <div className="min-w-[140px] flex-1">
+                  <h2 className="text-sm font-bold text-[#24352a]">{test.farmerName || 'Farmer'}</h2>
+                  <p className="mt-1 text-xs font-semibold text-[#475569]">{test.testType || 'Soil Testing'}</p>
+                  <p className="mt-1 text-xs text-[#64748b]">⌖ {test.location}</p>
+                  <p className="mt-1 text-xs text-[#64748b]">♧ {test.crop}</p>
+                </div>
+                <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${(test.status || '').toLowerCase() === 'completed' ? 'bg-[#e7f5eb] text-[#287140]' : 'bg-[#fff1c7] text-[#8a6710]'}`}>
+                  {(test.status || '').toLowerCase() === 'completed' ? 'Completed' : 'In Progress'}
+                </span>
+                {(test.status || '').toLowerCase() !== 'completed' && (
+                  <button className="rounded-md border border-[#238443] px-3 py-2 text-xs font-semibold text-[#176832] hover:bg-[#f1faf2]" onClick={() => { setSelectedId(test.id); setShowForm(true); setMessage('') }} type="button">
+                    {test.testType === 'Water Testing' ? 'View Water Test' : '▣  Add Report'}
+                  </button>
+                )}
+              </article>
+              {activeTab === 'completed' && testReport && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e1e9e2] bg-white px-3 py-2">
+                  <span className="text-xs text-[#475569]">
+                    {testReport.documentName || (testReport.documentUrl ? 'Report document attached' : 'No report document attached')}
+                  </span>
+                  <label className={`cursor-pointer rounded-md border border-[#238443] px-3 py-1.5 text-xs font-semibold text-[#176832] hover:bg-[#f1faf2] ${uploadingDocumentId === testReport.id ? 'pointer-events-none opacity-60' : ''}`}>
+                    {uploadingDocumentId === testReport.id
+                      ? 'Uploading...'
+                      : testReport.documentUrl
+                        ? 'Replace document'
+                        : 'Attach document'}
+                    <input
+                      accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                      className="sr-only"
+                      disabled={uploadingDocumentId === testReport.id}
+                      onChange={(event) => {
+                        const documentFile = event.target.files?.[0]
+                        event.target.value = ''
+                        handleAttachDocument(testReport, documentFile)
+                      }}
+                      type="file"
+                    />
+                  </label>
+                </div>
+              )}
+              {activeTab === 'pending' &&
+                selectedId === test.id &&
+                test.testType !== 'Water Testing' &&
+                showForm && (
+                  <SoilTestReportForm
+                    isSaving={isSaving}
+                    onClose={() => setShowForm(false)}
+                    onSubmit={handleSave}
+                    test={test}
+                  />
+                )}
             </div>
-            <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${(test.status || '').toLowerCase() === 'completed' ? 'bg-[#e7f5eb] text-[#287140]' : 'bg-[#fff1c7] text-[#8a6710]'}`}>
-              {(test.status || '').toLowerCase() === 'completed' ? 'Completed' : 'In Progress'}
-            </span>
-            {(test.status || '').toLowerCase() !== 'completed' && (
-              <button className="rounded-md border border-[#238443] px-3 py-2 text-xs font-semibold text-[#176832] hover:bg-[#f1faf2]" onClick={() => { setSelectedId(test.id); setShowForm(true); setMessage('') }} type="button">
-                {test.testType === 'Water Testing' ? 'View Water Test' : '▣  Add Report'}
-              </button>
-            )}
-          </article>
-        ))}
+          )
+        })}
         {!loading && !visibleTests.length && (
           <p className="rounded-xl border border-[#e1e9e2] bg-white p-4 text-sm text-[#627266]">
             {activeTab === 'pending' ? 'No pending accepted tests.' : 'No completed tests yet.'}
@@ -509,47 +700,6 @@ export function AddReports({ embedded = false, onDataChange }) {
         )}
       </div>
 
-      {activeTab === 'pending' &&
-        selectedTest &&
-        selectedTest.testType !== 'Water Testing' &&
-        showForm && (
-          <form className="mt-4 rounded-xl border border-[#dfe8e2] bg-white p-4 shadow-sm" onSubmit={handleSave}>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[#183b27]">Add Soil Test Report</h2>
-              <button aria-label="Close report form" className="text-lg text-[#64748b] hover:text-[#183b27]" onClick={() => setShowForm(false)} type="button">×</button>
-            </div>
-            <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">
-              <p className="text-xs text-[#475569]">♙ &nbsp; Farmer: <strong>{selectedTest.farmerName}</strong></p>
-              <label className="text-xs font-semibold text-[#334155]">Test Date
-                <input className={inputClass} name="testDate" required type="date" />
-              </label>
-              <p className="text-xs text-[#475569]">♧ &nbsp; Crop: <strong>{selectedTest.crop}</strong></p>
-            </div>
-            <h3 className="mb-1 mt-3 text-xs font-bold text-[#334155]">Soil Test Results</h3>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-              {[
-                ['soilPh', 'pH'],
-                ['nitrogen', 'Nitrogen (N)'],
-                ['phosphorus', 'Phosphorus (P)'],
-                ['potassium', 'Potassium (K)'],
-                ['organicCarbon', 'Organic Carbon'],
-              ].map(([name, label]) => (
-                <label className="text-[11px] font-semibold text-[#425348]" key={name}>{label}
-                  <input className={inputClass} name={name} required type="number" step="0.01" />
-                </label>
-              ))}
-            </div>
-            <label className="mt-3 block text-xs font-semibold text-[#334155]">Recommendations
-              <textarea className={`${inputClass} resize-y`} name="recommendations" required rows={2} />
-            </label>
-            <div className="mt-3 flex justify-end gap-2">
-              <button className="rounded-md border border-[#238443] px-4 py-2 text-xs font-semibold text-[#176832] hover:bg-[#f1faf2] disabled:opacity-60" disabled={isSaving} type="submit">
-                {isSaving ? 'Saving...' : 'Save Report'}
-              </button>
-              <button className="rounded-md bg-[#087b2d] px-4 py-2 text-xs font-semibold text-white hover:bg-[#066323]" onClick={() => setShowForm(false)} type="button">Done</button>
-            </div>
-          </form>
-        )}
       <span className="sr-only">{reports.length} reports saved</span>
     </SoilTesterLayout>
   )

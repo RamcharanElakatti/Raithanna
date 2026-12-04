@@ -10,6 +10,8 @@ import Register from './assets/pages/register.jsx'
 import FarmerProject from './assets/pages/farmer/farmerproject.jsx'
 import FarmerSidebar from './assets/pages/farmer/sidebar.jsx'
 import CropDisease from './assets/pages/farmer/cropdisease.jsx'
+import YourOrders from './assets/pages/farmer/yourorders.jsx'
+import CropHelpProgress from './assets/pages/farmer/cropHelpProgress.jsx'
 import SellCrop from './assets/pages/farmer/sellCrop.jsx'
 import ProfilePage from './assets/pages/profilePage.jsx'
 import FarmerEquipmentRentals from './assets/pages/farmer/farmerEquipmentRentals.jsx'
@@ -26,7 +28,6 @@ import VendorManagement from './assets/pages/agent/vendormanagement.jsx'
 import VendorMatching from './assets/pages/agent/vendormatching.jsx'
 import {
   AgentDailyUpdatesPage,
-  BookingsPage,
   CompletedRequestsPage,
   FarmerProfilesPage,
   VendorDataPage,
@@ -92,6 +93,12 @@ function App() {
     return () => window.removeEventListener('popstate', syncPage)
   }, [])
 
+  useEffect(() => {
+    if (activePage === '/agent/bookings') {
+      window.location.replace('/agent')
+    }
+  }, [activePage])
+
   const isAgentUser =
     typeof user?.role === 'string' && user.role.trim().toLowerCase() === 'agent'
   const isAgentRoute =
@@ -124,6 +131,8 @@ function App() {
   const isFarmerDashboardPage = activePage === '/farmer'
   const isFarmerProjectPage = activePage === '/farmerproject'
   const isCropDiseasePage = activePage === '/cropdisease'
+  const isYourOrdersPage = activePage === '/yourorders'
+  const isCropHelpProgressPage = activePage === '/crop-help-progress'
   const isSellCropPage = activePage === '/sellcrop'
   const isProfilePage = activePage === '/profile'
   const isFarmerEquipmentRentalsPage = ['/farmermachine', '/farmer-storage', '/value-addition'].includes(activePage)
@@ -141,7 +150,6 @@ function App() {
   const isAgentVendorDataPage = activePage === '/agent/vendor-data'
   const isAgentVendorMatchingPage = activePage === '/agent/vendor-matching'
   const isAgentDailyUpdatesPage = activePage === '/agent/daily-updates'
-  const isAgentBookingsPage = activePage === '/agent/bookings'
   const isAgentCompletedPage = activePage === '/agent/completed'
   const isStorageProviderPage = activePage === '/storage-provider'
   const isFarmLabourProviderPage = activePage === '/farm-labour-provider'
@@ -160,6 +168,8 @@ function App() {
     isFarmerDashboardPage ||
     isFarmerProjectPage ||
     isCropDiseasePage ||
+    isYourOrdersPage ||
+    isCropHelpProgressPage ||
     isSellCropPage ||
     isFarmerEquipmentRentalsPage ||
     isBusinessDashboardPage
@@ -172,6 +182,8 @@ function App() {
     isFarmerDashboardPage ||
     isFarmerProjectPage ||
     isCropDiseasePage ||
+    isYourOrdersPage ||
+    isCropHelpProgressPage ||
     isSellCropPage ||
     isProfilePage ||
     isFarmerEquipmentRentalsPage ||
@@ -189,7 +201,6 @@ function App() {
     isAgentVendorDataPage ||
     isAgentVendorMatchingPage ||
     isAgentDailyUpdatesPage ||
-    isAgentBookingsPage ||
     isAgentCompletedPage ||
     isStorageProviderPage ||
     isFarmLabourProviderPage ||
@@ -229,6 +240,10 @@ function App() {
     <FarmerProject />
   ) : isCropDiseasePage ? (
     <CropDisease />
+  ) : isYourOrdersPage ? (
+    <YourOrders user={user} />
+  ) : isCropHelpProgressPage ? (
+    <CropHelpProgress authReady={authReady} user={user} />
   ) : isSellCropPage ? (
     <SellCrop />
   ) : isProfilePage ? (
@@ -271,8 +286,6 @@ function App() {
     <VendorMatching />
   ) : isAgentDailyUpdatesPage ? (
     <AgentDailyUpdatesPage />
-  ) : isAgentBookingsPage ? (
-    <BookingsPage />
   ) : isAgentCompletedPage ? (
     <CompletedRequestsPage />
   ) : isStorageProviderPage ? (

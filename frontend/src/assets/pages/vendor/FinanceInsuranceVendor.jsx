@@ -182,12 +182,12 @@ export function FinanceInsuranceVendor({
 
   const [formData, setFormData] = useState({
     serviceName: '',
-    serviceType: 'Crop Insurance',
-    organisationName: 'National Insurance / PMFBY Partner',
-    eligibilityInfo: 'Farmers owning agricultural land or valid tenant lease in mandal',
-    requiredDocuments: 'Pattadar Passbook, Aadhaar Card, Bank Passbook, Sowing Certificate',
-    interestOrPremium: '1.5% for Rabi, 2% for Kharif crops (Govt subsidized)',
-    coverageDetails: 'Covers crop failure from drought, flood, pests, unseasonal cyclone',
+    serviceType: '',
+    organisationName: '',
+    eligibilityInfo: '',
+    requiredDocuments: '',
+    interestOrPremium: '',
+    coverageDetails: '',
     description: '',
   });
 
@@ -233,12 +233,12 @@ export function FinanceInsuranceVendor({
     setEditingItem(null);
     setFormData({
       serviceName: '',
-      serviceType: 'Crop Insurance',
-      organisationName: 'National Insurance / PMFBY Partner',
-      eligibilityInfo: 'Farmers owning agricultural land or valid tenant lease in mandal',
-      requiredDocuments: 'Pattadar Passbook, Aadhaar Card, Bank Passbook, Sowing Certificate',
-      interestOrPremium: '1.5% for Rabi, 2% for Kharif crops (Govt subsidized)',
-      coverageDetails: 'Covers crop failure from drought, flood, pests, unseasonal cyclone',
+      serviceType: '',
+      organisationName: '',
+      eligibilityInfo: '',
+      requiredDocuments: '',
+      interestOrPremium: '',
+      coverageDetails: '',
       description: '',
     });
     setShowModal(true);
@@ -564,7 +564,7 @@ export function FinanceInsuranceVendor({
               <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
+            <form onSubmit={handleSubmit} autoComplete="off" className="mt-4 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold text-gray-700 uppercase mb-1">Scheme / Loan Title *</label>
                 <input
@@ -580,10 +580,12 @@ export function FinanceInsuranceVendor({
               <div>
                 <label className="block font-semibold text-gray-700 uppercase mb-1">Scheme Category *</label>
                 <select
+                  required
                   value={formData.serviceType}
                   onChange={(e) => setFormData({ ...formData, serviceType: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                 >
+                  <option value="" disabled>Select scheme category</option>
                   {FINANCE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>

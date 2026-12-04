@@ -101,11 +101,11 @@ export function TrainingVendor({ user, vendorProfile, requests = [], onUpdateReq
   const [formData, setFormData] = useState({
     serviceName: '',
     serviceType: 'Organic Farming & Crop Nutrition Workshop',
-    trainerName: vendorProfile?.ownerName || '',
-    trainingMode: 'Field Visit',
-    basePrice: 0,
-    duration: '1 Day (6 hours)',
-    languagesSupported: 'Telugu, Hindi, English',
+    trainerName: '',
+    trainingMode: '',
+    basePrice: '',
+    duration: '',
+    languagesSupported: '',
     description: '',
   });
 
@@ -128,10 +128,10 @@ export function TrainingVendor({ user, vendorProfile, requests = [], onUpdateReq
             serviceName: s.serviceName || s.title || extra.serviceName || 'Training Session',
             serviceType: s.category || extra.serviceType || 'Field Visit',
             trainerName: extra.trainerName || s.vendorName || '',
-            trainingMode: s.subCategory || extra.trainingMode || 'Field Visit',
-            basePrice: s.price ?? s.rate ?? extra.basePrice ?? 0,
-            duration: extra.duration || '1 Day',
-            languagesSupported: extra.languagesSupported || 'Telugu, English',
+            trainingMode: s.subCategory || extra.trainingMode || '',
+            basePrice: s.price ?? s.rate ?? extra.basePrice ?? '',
+            duration: extra.duration || '',
+            languagesSupported: extra.languagesSupported || '',
             description: s.description || extra.description || '',
           };
         });
@@ -169,11 +169,11 @@ export function TrainingVendor({ user, vendorProfile, requests = [], onUpdateReq
     setFormData({
       serviceName: '',
       serviceType: 'Organic Farming & Crop Nutrition Workshop',
-      trainerName: vendorProfile?.ownerName || '',
-      trainingMode: 'Field Visit',
-      basePrice: 0,
-      duration: '1 Day (6 hours)',
-      languagesSupported: 'Telugu, Hindi, English',
+      trainerName: '',
+      trainingMode: '',
+      basePrice: '',
+      duration: '',
+      languagesSupported: '',
       description: '',
     });
     setShowModal(true);
@@ -185,10 +185,10 @@ export function TrainingVendor({ user, vendorProfile, requests = [], onUpdateReq
       serviceName: item.serviceName || '',
       serviceType: item.serviceType || 'Field Visit',
       trainerName: item.trainerName || '',
-      trainingMode: item.trainingMode || 'Field Visit',
-      basePrice: item.basePrice || 0,
-      duration: item.duration || '1 Day',
-      languagesSupported: item.languagesSupported || 'Telugu, English',
+      trainingMode: item.trainingMode || '',
+      basePrice: item.basePrice ?? '',
+      duration: item.duration || '',
+      languagesSupported: item.languagesSupported || '',
       description: item.description || '',
     });
     setShowModal(true);
@@ -539,7 +539,7 @@ export function TrainingVendor({ user, vendorProfile, requests = [], onUpdateReq
               <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-xs">
+            <form onSubmit={handleSubmit} autoComplete="off" className="mt-4 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold text-gray-700 uppercase mb-1">Session / Workshop Title *</label>
                 <input
@@ -556,10 +556,12 @@ export function TrainingVendor({ user, vendorProfile, requests = [], onUpdateReq
                 <div>
                   <label className="block font-semibold text-gray-700 uppercase mb-1">Training Mode *</label>
                   <select
+                    required
                     value={formData.trainingMode}
                     onChange={(e) => setFormData({ ...formData, trainingMode: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
                   >
+                    <option value="" disabled>Select training mode</option>
                     {TRAINING_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>

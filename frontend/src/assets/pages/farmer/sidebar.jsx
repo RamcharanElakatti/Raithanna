@@ -8,7 +8,9 @@ import {
 
 const farmerLinks = [
   { label: 'Crop Help', path: '/farmerproject', icon: '🌱' },
+  { label: 'Crop Help Progress', path: '/crop-help-progress', icon: '📊' },
   { label: 'Crop Diseases', path: '/cropdisease', icon: '🩺' },
+  { label: 'Your Orders', path: '/yourorders', icon: '📦' },
 ]
 
 function readLatestMarketUpdate() {

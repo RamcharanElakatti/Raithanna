@@ -47,6 +47,12 @@ public class SoilTestReport {
     @Column(columnDefinition = "TEXT")
     private String recommendation;
 
+    @Column(columnDefinition = "TEXT")
+    private String documentUrl;
+
+    @Column(length = 255)
+    private String documentName;
+
     @Column(length = 50)
     private String status = "Completed";
 
@@ -92,6 +98,12 @@ public class SoilTestReport {
 
     public String getRecommendation() { return recommendation; }
     public void setRecommendation(String recommendation) { this.recommendation = recommendation; }
+
+    public String getDocumentUrl() { return documentUrl; }
+    public void setDocumentUrl(String documentUrl) { this.documentUrl = documentUrl; }
+
+    public String getDocumentName() { return documentName; }
+    public void setDocumentName(String documentName) { this.documentName = documentName; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

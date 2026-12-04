@@ -21,6 +21,7 @@ function getSafeReturnPath(value) {
       destination.origin !== window.location.origin ||
       !(
         destination.pathname.startsWith("/farm/") ||
+        destination.pathname === "/crop-help-progress" ||
         destination.pathname === "/buyer" ||
         destination.pathname === "/agent" ||
         destination.pathname.startsWith("/agent/")
@@ -45,6 +46,12 @@ function getDashboardDestination(authData, selectedRole, selectedVendorType, ret
   const registeredVendorTypes = getRegisteredVendorTypes(authData);
 
   if (returnTo) {
+    if (
+      returnTo === "/crop-help-progress" &&
+      registeredRole === "Farmer"
+    ) {
+      return returnTo;
+    }
     if (returnTo.startsWith("/farm/")) {
       return returnTo;
     }
@@ -103,10 +110,10 @@ export default function Login() {
   const [isUnregistered, setIsUnregistered] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
-  const searchParams = new URLSearchParams(window.location.search);
-  const requestedRole = searchParams.get("role");
-  const requestedVendorType = searchParams.get("vendorType");
-  const returnTo = getSafeReturnPath(searchParams.get("returnTo"));
+  const [loginParams] = useState(() => new URLSearchParams(window.location.search));
+  const requestedRole = loginParams.get("role");
+  const requestedVendorType = loginParams.get("vendorType");
+  const returnTo = getSafeReturnPath(loginParams.get("returnTo"));
   const initialRole =
     requestedRole === "Buyer"
       ? "Vendor"
@@ -121,6 +128,12 @@ export default function Login() {
         ? "Produce Buyer"
         : ""
   );
+
+  useEffect(() => {
+    if (window.location.search || window.location.hash) {
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    }
+  }, []);
 
   useEffect(() => {
     if (resendCountdown <= 0) return undefined;

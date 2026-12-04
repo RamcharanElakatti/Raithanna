@@ -1450,7 +1450,6 @@ function FarmerProject() {
   })
   const loadedCropNeedsUserId = useRef('')
   const [editingCropNeedId, setEditingCropNeedId] = useState(null)
-  const [progressCropId, setProgressCropId] = useState(null)
   const [cropNeedForm, setCropNeedForm] = useState(() => ({
     cropName: '',
     landSize: '',
@@ -2120,24 +2119,6 @@ function FarmerProject() {
       selectedNeedNames.length !== previousNeedNames.length ||
       selectedNeedNames.some((name) => !previousNeedNames.includes(name))
     const cropNeedId = editingCropNeedId ?? Date.now()
-    let agentRequestId
-
-    try {
-      agentRequestId = await persistCropNeedToAgentRequests(
-        {
-          cropName: cropNeedForm.cropName.trim(),
-          landSize: cropNeedForm.landSize.trim(),
-          soil: cropNeedForm.soil.trim(),
-          stage: cropNeedForm.stage,
-          needs: cropNeedForm.needs,
-        },
-        cropNeedId,
-        existingCrop?.agentRequestId,
-      )
-    } catch (error) {
-      setCropNeedError(error?.message || 'Unable to save this request. Please try again.')
-      return
-    }
 
     const savedFarmer = currentUser || getCurrentUser()
     const currentUserId = savedFarmer?.id ? String(savedFarmer.id) : ''
@@ -2151,7 +2132,7 @@ function FarmerProject() {
       soil: cropNeedForm.soil.trim(),
       stage: cropNeedForm.stage,
       id: String(cropNeedId),
-      agentRequestId: agentRequestId ?? existingCrop?.agentRequestId,
+      agentRequestId: existingCrop?.agentRequestId,
       needs: cropNeedForm.needs,
       farmerName: currentName,
       farmerMobile: currentMobile,
@@ -2173,28 +2154,21 @@ function FarmerProject() {
       },
     }
 
-    try {
-      const savedRes = await agentApi.createFarmerCropNeed(updatedCropNeed)
-      const persistedNeed = savedRes?.data || updatedCropNeed
-
-      setCropNeeds((current) => {
-        const next = existingCrop
-          ? current.map((crop) =>
-              crop.id === editingCropNeedId ? persistedNeed : crop,
-            )
-          : [persistedNeed, ...current]
-        if (currentUserId) {
-          saveFarmerCropNeedsToStorage(next, currentUserId)
-        }
-        return next
-      })
-      setCropNeedError('')
-      setEditingCropNeedId(null)
-      setIsCropNeedFormOpen(false)
-    } catch (err) {
-      console.error('Unable to save crop need to database.', err)
-      setCropNeedError(err?.message || 'Unable to save crop need to database. Please try again.')
-    }
+    const persistedNeed = updatedCropNeed
+    setCropNeeds((current) => {
+      const next = existingCrop
+        ? current.map((crop) =>
+            crop.id === editingCropNeedId ? persistedNeed : crop,
+          )
+        : [persistedNeed, ...current]
+      if (currentUserId) {
+        saveFarmerCropNeedsToStorage(next, currentUserId)
+      }
+      return next
+    })
+    setCropNeedError('')
+    setEditingCropNeedId(null)
+    setIsCropNeedFormOpen(false)
   }
 
   async function submitCropNeed(cropId) {
@@ -2203,11 +2177,27 @@ function FarmerProject() {
     const target = cropNeeds.find((cropNeed) => cropNeed.id === cropId)
     if (!target) return
 
-    const updated = {
-      ...target,
-      progress: { ...target.progress, submitted: true },
-    }
     try {
+      const agentRequestId = await persistCropNeedToAgentRequests(
+        {
+          cropName: target.cropName || target.crop,
+          landSize: target.landSize,
+          soil: target.soil,
+          stage: target.stage,
+          needs: target.needs,
+        },
+        cropId,
+        target.agentRequestId,
+      )
+      const updated = {
+        ...target,
+        agentRequestId: agentRequestId ?? target.agentRequestId,
+        progress: {
+          ...target.progress,
+          submitted: true,
+          agentNotified: false,
+        },
+      }
       const savedRes = await agentApi.createFarmerCropNeed(updated)
       const persisted = savedRes?.data || updated
       setCropNeeds((current) => {
@@ -2231,37 +2221,6 @@ function FarmerProject() {
   const visibleCropNeedQuestions = cropNeedQuestions.filter(({ name }) =>
     cropStageNeedNames[cropNeedForm.stage]?.includes(name),
   )
-  const progressCrop = cropNeeds.find((crop) => crop.id === progressCropId)
-  const progressState = progressCrop?.progress ?? {
-    agentNotified: false,
-    needStatuses: {},
-    completed: false,
-  }
-  const selectedProgressNeeds = progressCrop
-    ? cropNeedQuestions.filter(
-        ({ name }) => progressCrop.needs[name] === 'Yes',
-      )
-    : []
-  const progressSteps = progressCrop
-    ? [
-        { name: 'formFilled', label: 'Form filled', done: true },
-        {
-          name: 'agentNotified',
-          label: 'Agent notified',
-          done: progressState.agentNotified,
-        },
-        ...selectedProgressNeeds.map(({ name, question }) => ({
-          name,
-          label: question.replace(/^Do you need /, '').replace(/\?$/, ''),
-          done: Boolean(progressState.needStatuses[name]),
-        })),
-        {
-          name: 'completed',
-          label: 'Completed',
-          done: progressState.completed,
-        },
-      ]
-    : []
   function isDuplicateVendorMachineryInventory(listing) {
     if (listing.listingType !== 'inventory') return false
 
@@ -2510,16 +2469,16 @@ function FarmerProject() {
                         ))}
                     </dl>
                   )}
-                    <div className="mt-3 flex justify-end">
-                    {crop.progress?.submitted ? (
-                      <button
-                        className="min-h-10 rounded-lg bg-[#087a31] px-4 text-sm font-semibold text-white transition hover:bg-[#066326] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087a31]"
-                        type="button"
-                        onClick={() => setProgressCropId(crop.id)}
+                  <div className="mt-3 flex justify-end gap-2">
+                    {crop.progress?.submitted && (
+                      <a
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[#16813b] px-4 text-sm font-semibold text-[#116b31] no-underline transition hover:bg-[#eff8ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087a31]"
+                        href={`/crop-help-progress?cropNeedId=${encodeURIComponent(crop.id)}`}
                       >
                         View Progress
-                      </button>
-                    ) : (
+                      </a>
+                    )}
+                    {!crop.progress?.submitted && (
                       <button
                         className="min-h-10 rounded-lg bg-[#087a31] px-4 text-sm font-semibold text-white transition hover:bg-[#066326] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087a31]"
                         type="button"
@@ -2931,74 +2890,19 @@ function FarmerProject() {
 
       {orderSuccessToast && (
         <div className="fixed bottom-6 right-6 z-[90] max-w-md rounded-xl bg-[#087a31] p-4 text-white shadow-xl">
-          <p className="text-sm font-semibold">✓ {orderSuccessToast}</p>
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm font-semibold">✓ {orderSuccessToast}</p>
+            {!orderSuccessToast.includes('could not be added to order history') && (
+              <a
+                className="shrink-0 rounded-lg bg-white/15 px-3 py-2 text-xs font-bold text-white no-underline hover:bg-white/25"
+                href="/yourorders"
+              >
+                Track order
+              </a>
+            )}
+          </div>
         </div>
       )}
-
-      {progressCrop && (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#102016]/60 p-3 sm:p-6">
-              <section
-                aria-labelledby="crop-progress-title"
-                aria-modal="true"
-                className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
-                role="dialog"
-              >
-                <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#e5ece6] bg-white px-5 py-4 sm:px-7">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#167333]">
-                      Crop support progress
-                    </p>
-                    <h2
-                      className="mt-1 text-xl font-extrabold text-[#18271e] sm:text-2xl"
-                      id="crop-progress-title"
-                    >
-                      {progressCrop.crop}
-                    </h2>
-                  </div>
-                  <button
-                    aria-label="Close crop progress"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xl text-[#647268] hover:bg-[#f1f5f1]"
-                    type="button"
-                    onClick={() => setProgressCropId(null)}
-                  >
-                    ×
-                  </button>
-                </div>
-
-                <ol className="space-y-3 px-5 py-5 sm:px-7">
-                  {progressSteps.map((step, index) => (
-                    <li
-                      className="flex items-center gap-3 rounded-xl border border-[#e1e9e2] bg-[#fbfdfb] p-3 sm:p-4"
-                      key={step.name}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                          step.done
-                            ? 'bg-[#16813b] text-white'
-                            : 'border border-[#cbd8ce] bg-white text-[#68766c]'
-                        }`}
-                      >
-                        {step.done ? '✓' : index + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold capitalize text-[#29382e]">
-                          {step.label}
-                        </p>
-                        <p
-                          className={`mt-0.5 text-xs font-medium ${
-                            step.done ? 'text-[#16813b]' : 'text-[#68766c]'
-                          }`}
-                        >
-                          {step.done ? 'Completed' : 'In progress'}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            </div>
-          )}
 
           {isCropNeedFormOpen && (
             <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#102016]/60 p-3 sm:p-6">

@@ -171,6 +171,59 @@ function getVendorOrderRequests(notifications, user) {
     .filter(Boolean);
 }
 
+function deduplicateMachineryRequests(requests) {
+  const statusRank = {
+    pending: 0,
+    rejected: 0,
+    accepted: 1,
+    completed: 2,
+  };
+  const requestsBySource = new Map();
+  const uniqueRequests = [];
+
+  requests.forEach((request) => {
+    const sourceRequestId = request.requestSource === "notification"
+      ? String(request.sourceRequestId || "")
+      : "";
+    if (!sourceRequestId) {
+      uniqueRequests.push(request);
+      return;
+    }
+
+    const existingIndex = requestsBySource.get(sourceRequestId);
+    if (existingIndex === undefined) {
+      requestsBySource.set(sourceRequestId, uniqueRequests.length);
+      uniqueRequests.push(request);
+      return;
+    }
+
+    const existing = uniqueRequests[existingIndex];
+    const existingRank = statusRank[String(existing.status || "Pending").toLowerCase()] ?? 0;
+    const requestRank = statusRank[String(request.status || "Pending").toLowerCase()] ?? 0;
+    const mostAdvanced = requestRank > existingRank ? request : existing;
+    const broadcastRequest = request.broadcastToMachineryVendors
+      ? request
+      : existing.broadcastToMachineryVendors
+        ? existing
+        : mostAdvanced;
+
+    uniqueRequests[existingIndex] = {
+      ...existing,
+      ...request,
+      ...broadcastRequest,
+      status: mostAdvanced.status,
+      acceptedByName: mostAdvanced.acceptedByName || existing.acceptedByName || request.acceptedByName,
+      acceptedById: mostAdvanced.acceptedById || existing.acceptedById || request.acceptedById,
+      acceptedVendorLocation:
+        mostAdvanced.acceptedVendorLocation ||
+        existing.acceptedVendorLocation ||
+        request.acceptedVendorLocation,
+    };
+  });
+
+  return uniqueRequests;
+}
+
 function StatCard({ title, value, subtitle, icon: Icon }) {
   return (
     <article className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -460,7 +513,7 @@ export default function Machinery() {
       [...orderRequests, ...legacyRequests].forEach((request) => {
         if (request?.id != null) requestsById.set(String(request.id), request);
       });
-      const combinedRequests = [...requestsById.values()];
+      const combinedRequests = deduplicateMachineryRequests([...requestsById.values()]);
 
       if (active) {
         setRequests(combinedRequests);
