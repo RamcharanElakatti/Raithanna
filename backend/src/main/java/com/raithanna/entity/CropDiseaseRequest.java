@@ -42,8 +42,7 @@ public class CropDiseaseRequest {
     @Column(length = 50)
     private String dateNoticed;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String symptoms;
 
     @Column(length = 100)
@@ -52,14 +51,12 @@ public class CropDiseaseRequest {
     @Column(length = 255)
     private String photo;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     @JsonProperty("photoDataUrl")
     @JsonAlias({"photoUrl", "photoDataUrl"})
     private String photoDataUrl;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String photoUrl;
 
     @Column(length = 50)

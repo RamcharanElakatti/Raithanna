@@ -6,7 +6,6 @@ import com.raithanna.exception.ResourceNotFoundException;
 import com.raithanna.repository.SoilTestReportRepository;
 import com.raithanna.repository.SoilTestRequestRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -85,7 +84,7 @@ public class SoilTestingService {
     }
 
     public SoilTestReport updateReportDocument(String reportId, String documentUrl, String documentName) {
-        @NonNull String normalizedReportId = Objects.requireNonNull(reportId, "A soil test report ID is required.").trim();
+        String normalizedReportId = Objects.requireNonNull(reportId, "A soil test report ID is required.").trim();
         if (normalizedReportId.isBlank()) {
             throw new IllegalArgumentException("A soil test report ID is required.");
         }

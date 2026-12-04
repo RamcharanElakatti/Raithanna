@@ -44,8 +44,7 @@ public class LeaseApplication {
     @Column(length = 50)
     private String agreementDate;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String sampleAgreementJson;
 
     private LocalDateTime createdAt = LocalDateTime.now();

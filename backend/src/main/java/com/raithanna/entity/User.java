@@ -66,12 +66,10 @@ public class User {
     @Column(length = 50)
     private String contactNumber;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String extraDataJson;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String profileImage;
 
     @JsonIgnore

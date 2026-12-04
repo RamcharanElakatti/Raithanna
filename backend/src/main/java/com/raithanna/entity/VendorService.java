@@ -79,19 +79,16 @@ public class VendorService {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String imageUrl;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String documentUrl;
 
     @Column(length = 50)
     private String status = "Active"; // Active, Draft, Submitted, Pending, Completed
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String extraDataJson;
 
     private LocalDateTime createdAt = LocalDateTime.now();

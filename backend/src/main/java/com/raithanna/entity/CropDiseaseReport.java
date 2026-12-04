@@ -40,23 +40,19 @@ public class CropDiseaseReport {
     @Column(length = 100)
     private String expertId;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String diagnosis;
 
     @Column(length = 50)
     private String severity;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String findings;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String recommendations;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String followUp;
 
     @Column(length = 255)
@@ -65,8 +61,7 @@ public class CropDiseaseReport {
     @Column(length = 100)
     private String attachmentType;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String attachmentDataUrl;
 
     @Column(length = 255)
@@ -75,8 +70,7 @@ public class CropDiseaseReport {
     @Column(length = 255)
     private String dosage;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String preventiveMeasures;
 
     @Column(length = 50)

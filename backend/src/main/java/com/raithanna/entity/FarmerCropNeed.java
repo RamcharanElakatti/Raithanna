@@ -45,12 +45,10 @@ public class FarmerCropNeed {
     @Column(length = 100)
     private String agentRequestId;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String needsJson = "{}";
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String progressJson = "{}";
 
     @Column(length = 50)

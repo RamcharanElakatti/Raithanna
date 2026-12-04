@@ -26,8 +26,7 @@ public class DailyUpdate {
     @Column(columnDefinition = "TEXT")
     private String generalAdvisory;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String marketPricesJson;
 
     private LocalDateTime createdAt = LocalDateTime.now();

@@ -109,14 +109,12 @@ public class BusinessListing {
     @Column(length = 50)
     private String status = "Active";
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     @JsonProperty("imageUrl")
     @JsonAlias({"imageUrl", "image"})
     private String imageUrl;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     @JsonProperty("image")
     @JsonAlias({"image", "imageUrl"})
     private String image;
@@ -130,8 +128,7 @@ public class BusinessListing {
     @Column(length = 50)
     private String harvestDate;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String additionalDetailsJson;
 
     @Column(length = 100)

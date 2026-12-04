@@ -86,8 +86,7 @@ public class LandListing {
 
     private Boolean available = true;
 
-    @Lob
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String imageUrl;
 
     private LocalDateTime createdAt = LocalDateTime.now();

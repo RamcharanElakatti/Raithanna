@@ -14,8 +14,7 @@ public class AdminSetting {
     @Column(nullable = false, unique = true, length = 100)
     private String settingKey;
 
-    @Lob
-    @Column(nullable = false, columnDefinition = "LONGTEXT")
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String settingValue;
 
     private LocalDateTime updatedAt = LocalDateTime.now();
