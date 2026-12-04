@@ -18,7 +18,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(originPatterns = "*")
 public class AuthController {
 
     private static final String AUTH_COOKIE_NAME = "raithanna_auth_token";

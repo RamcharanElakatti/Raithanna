@@ -14,7 +14,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/crop-diseases")
-@CrossOrigin(originPatterns = "*")
 public class CropDiseaseController {
 
     @Autowired

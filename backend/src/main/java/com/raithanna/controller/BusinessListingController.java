@@ -11,7 +11,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/business-listings")
-@CrossOrigin(originPatterns = "*")
 public class BusinessListingController {
 
     @Autowired

@@ -16,7 +16,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/buyer-orders")
-@CrossOrigin(originPatterns = "*")
 public class BuyerOrderController {
 
     @Autowired

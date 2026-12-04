@@ -18,3 +18,20 @@ Production-ready Spring Boot 3.3.5 backend built with Java 17, Spring Data JPA, 
 - **Database:** PostgreSQL (Neon supported)
 - **Build Tool:** Maven 3.9.9 (Maven Wrapper `mvnw` included)
 
+## Run Frontend and Backend with Docker Compose
+
+For the VPS deployment, point the `raithanna.com` DNS A/AAAA record at the server, allow inbound ports 80 and 443, and put these values in the repository-root `.env.local`:
+
+- `DATABASE_URL` — the rotated Neon connection string
+- `JWT_SECRET` — a unique random value of at least 32 characters
+- `ADMIN_PASSWORD` — a strong, unique admin password of at least 16 characters
+
+Keep `.env.local` out of source control. Then run from the repository root:
+
+```sh
+docker compose up --build
+```
+
+Open <https://raithanna.com>. Caddy obtains and renews the HTTPS certificate and forwards traffic to Nginx, which routes `/api` and `/uploads` requests to the backend container. The backend is not published directly. Uploaded files and TLS certificates are stored in Docker volumes.
+
+The backend requires `DATABASE_URL`, `JWT_SECRET`, and `ADMIN_PASSWORD` and will fail to start if configuration is missing or the JWT/admin secrets are too short. Compose restricts CORS to `https://raithanna.com` and enables HTTPS-only admin cookies. Hibernate validates the schema; provision/migrate the Neon schema before deploying. Back up the `backend_uploads` volume and Neon data separately.

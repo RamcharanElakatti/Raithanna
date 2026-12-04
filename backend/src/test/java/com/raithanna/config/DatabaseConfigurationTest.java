@@ -5,8 +5,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class DatabaseConfigurationTest {
+
+    @Test
+    void requiresAnExplicitDatabaseUrl() {
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> new DatabaseConfiguration().dataSource(new MockEnvironment()));
+
+        assertEquals("Configure DATABASE_URL or DB_URL before starting the backend.", exception.getMessage());
+    }
 
     @Test
     void convertsNeonConnectionUriToJdbcSettings() {

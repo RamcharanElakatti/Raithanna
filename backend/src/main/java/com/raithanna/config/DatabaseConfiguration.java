@@ -34,7 +34,7 @@ public class DatabaseConfiguration {
         }
 
         if (jdbcUrl == null || jdbcUrl.isBlank()) {
-            jdbcUrl = "jdbc:postgresql://localhost:5432/raithanna_db";
+            throw new IllegalStateException("Configure DATABASE_URL or DB_URL before starting the backend.");
         }
 
         return DataSourceBuilder.create()

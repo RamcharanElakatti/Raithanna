@@ -11,7 +11,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/daily-updates")
-@CrossOrigin(originPatterns = "*")
 public class DailyUpdateController {
 
     @Autowired

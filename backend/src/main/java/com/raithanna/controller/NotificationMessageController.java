@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(originPatterns = "*")
 public class NotificationMessageController {
 
     @Autowired

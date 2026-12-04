@@ -14,7 +14,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/farm-visits")
-@CrossOrigin(originPatterns = "*")
 public class FarmVisitRequestController {
 
     @Autowired

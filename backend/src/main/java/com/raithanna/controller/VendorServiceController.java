@@ -13,7 +13,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/vendor-services")
-@CrossOrigin(originPatterns = "*")
 public class VendorServiceController {
 
     @Autowired

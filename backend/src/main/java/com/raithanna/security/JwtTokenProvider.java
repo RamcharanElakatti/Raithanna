@@ -2,6 +2,7 @@ package com.raithanna.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -12,11 +13,16 @@ import java.util.Date;
 @Component
 public class JwtTokenProvider {
 
-    @Value("${jwt.secret:9a3f8c7e4b2d1a6f8e0d2c4b6a8f1e3d5c7b9a1e3f5d7c9b1a3e5f7d9c1b3a5}")
+    @Value("${jwt.secret}")
     private String jwtSecret;
 
     @Value("${jwt.expiration:86400000}")
     private long jwtExpirationInMs;
+
+    @PostConstruct
+    private void validateSigningKey() {
+        getSigningKey();
+    }
 
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));

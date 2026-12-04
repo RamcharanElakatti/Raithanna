@@ -21,7 +21,8 @@ export function resolveUploadedFileUrl(url) {
     return fileUrl;
   }
 
-  return new URL(fileUrl, `${new URL(API_BASE_URL).origin}/`).href;
+  const apiOrigin = new URL(API_BASE_URL, window.location.origin).origin;
+  return new URL(fileUrl, `${apiOrigin}/`).href;
 }
 
 const SOIL_REPORT_DOCUMENTS_STORAGE_KEY = 'raithanna-soil-report-documents';
@@ -35,7 +36,7 @@ function readSoilReportDocuments() {
     documents = JSON.parse(savedDocuments);
   } catch (error) {
     console.error('Unable to read saved soil report document links.', error);
-    throw new Error('Saved soil report document links could not be read.');
+    throw new Error('Saved soil report document links could not be read.', { cause: error });
   }
 
   if (!documents || typeof documents !== 'object' || Array.isArray(documents)) {

@@ -17,7 +17,6 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/upload")
-@CrossOrigin(originPatterns = "*")
 public class FileUploadController {
 
     private final Path uploadDir = Paths.get("uploads").toAbsolutePath().normalize();

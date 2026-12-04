@@ -15,7 +15,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/bridge")
-@CrossOrigin(originPatterns = "*")
 public class FrontendBridgeController {
 
     @Autowired

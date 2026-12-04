@@ -16,7 +16,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/auth")
-@CrossOrigin(originPatterns = "*")
 public class AdminAuthController {
 
     private static final String ADMIN_COOKIE_NAME = "raithanna_admin_token";
@@ -30,13 +29,16 @@ public class AdminAuthController {
     public AdminAuthController(
             AdminSessionStore adminSessionStore,
             @Value("${admin.auth.email:admin@gmail.com}") String adminEmail,
-            @Value("${admin.auth.password:}") String adminPassword,
+            @Value("${admin.auth.password}") String adminPassword,
             @Value("${admin.auth.cookie-secure:false}") boolean secureCookie
     ) {
         this.adminSessionStore = adminSessionStore;
         this.adminEmail = adminEmail.trim();
         this.adminPassword = adminPassword;
         this.secureCookie = secureCookie;
+        if (adminPassword.length() < 8) {
+            throw new IllegalStateException("ADMIN_PASSWORD must contain at least 8 characters.");
+        }
     }
 
     @PostMapping("/login")

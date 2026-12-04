@@ -17,7 +17,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/agent")
-@CrossOrigin(originPatterns = "*")
 public class AgentController {
 
     @Autowired
